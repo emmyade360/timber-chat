@@ -26,7 +26,7 @@ jobs:
   release:
     name: Version and release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [frontend, backend, migrations]
+    needs: [frontend, backend]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -106,33 +106,3 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo install cargo-audit --locked
       - run: cargo audit
-
-  migrations:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: timber
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres -d timber"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build
-      - name: Apply migrations and test database integration
-        env:
-          # Auth integration tests run SQLx migrations, then exercise the real
-          # signup/login handlers. This also runs the SQL PREPARE checks. Use
-          # the CI database directly rather than weakening production TLS.
-          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/timber
-        run: cargo test --locked

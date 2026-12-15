@@ -1,49 +1,140 @@
-//! The social graph. Messaging is gated entirely on mutual friendship.
+//! Contacts. Messaging and calls are gated entirely on mutual acceptance.
 //!
 //! Requests follow a two-strike rule. A rejected sender may try exactly once more;
-//! a second rejection is terminal and also removes the receiver from that sender's
-//! search results, so someone who says no twice stops being findable by that person.
-//! The block is directional: the receiver can still reach out themselves if they
-//! change their mind, which turns into an ordinary pending request.
+//! a second rejection is terminal and also hides the receiver from that sender's
+//! search. The block is directional: the receiver can still reach out themselves.
+
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use axum::{
     Json,
     extract::{Extension, Path, State},
 };
-use std::time::Duration;
-use serde::Deserialize;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{
     AppState,
     auth::AuthUser,
     error::ApiError,
-    models::{Friend, FriendRequestRow, FriendRequestView, FriendRow, FriendsResponse},
-    ws::{EventTarget, publish},
-    growth::{self, GrowthKind, POINTS_PER_CONNECTION},
+    fcm::Push,
+    store::RequestStatus,
+    ws::{EventTarget, is_online, notify, publish},
 };
 
-/// Are these two users mutually accepted friends?
-///
-/// Checked on every message send, not just when the conversation is created, so
-/// that removing a friend cuts off messaging immediately.
-pub async fn are_friends(db: &PgPool, first: Uuid, second: Uuid) -> Result<bool, ApiError> {
-    sqlx::query_scalar(
-        r#"
-        SELECT EXISTS(
-            SELECT 1 FROM friend_requests
-            WHERE status = 'accepted'
-              AND ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))
-        )
-        "#,
-    )
-    .bind(first)
-    .bind(second)
-    .fetch_one(db)
-    .await
-    .map_err(Into::into)
+/// Friendships are read on every message, so each account's list is cached
+/// briefly and dropped whenever it changes. One instance means no stale peers.
+const CACHE_TTL: Duration = Duration::from_secs(10 * 60);
+const MAX_CACHED_ACCOUNTS: usize = 20_000;
+
+/// Friend id -> conversation id.
+pub async fn friends_of(state: &AppState, user: Uuid) -> Result<HashMap<Uuid, String>, ApiError> {
+    {
+        let cache = state.friends_cache.lock().await;
+        if let Some((loaded, friends)) = cache.get(&user)
+            && loaded.elapsed() < CACHE_TTL
+        {
+            return Ok(friends.clone());
+        }
+    }
+    let friends = state.store.friendships_of(user).await?;
+    let mut cache = state.friends_cache.lock().await;
+    if cache.len() >= MAX_CACHED_ACCOUNTS {
+        cache.retain(|_, (loaded, _)| loaded.elapsed() < CACHE_TTL);
+        if cache.len() >= MAX_CACHED_ACCOUNTS {
+            cache.clear();
+        }
+    }
+    cache.insert(user, (Instant::now(), friends.clone()));
+    Ok(friends)
+}
+
+pub async fn forget_friends(state: &AppState, users: &[Uuid]) {
+    let mut cache = state.friends_cache.lock().await;
+    for user in users {
+        cache.remove(user);
+    }
+}
+
+/// The friend on the other side of a conversation, if `user` is in it.
+pub async fn peer_in_conversation(state: &AppState, user: Uuid, conversation_id: &str) -> Result<Uuid, ApiError> {
+    friends_of(state, user)
+        .await?
+        .into_iter()
+        .find_map(|(friend, conversation)| (conversation == conversation_id).then_some(friend))
+        .ok_or_else(|| ApiError::Forbidden("You can only reach accepted contacts.".into()))
+}
+
+#[derive(Serialize)]
+pub struct Friend {
+    id: Uuid,
+    username: String,
+    identity_pk: String,
+    kex_pk: String,
+    kex_key_signature: String,
+    conversation_id: String,
+    online: bool,
+    /// Missing while online, or when they hide it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_seen: Option<DateTime<Utc>>,
+}
+
+#[derive(Serialize)]
+pub struct RequestView {
+    /// Pass this to the respond endpoint.
+    id: String,
+    user_id: Uuid,
+    username: String,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(Serialize)]
+pub struct FriendsResponse {
+    friends: Vec<Friend>,
+    pending_received: Vec<RequestView>,
+    pending_sent: Vec<RequestView>,
+}
+
+pub async fn get_friends(State(state): State<AppState>, Extension(user): Extension<AuthUser>) -> Result<Json<FriendsResponse>, ApiError> {
+    let friendships = friends_of(&state, user.id).await?;
+    let received = state.store.pending_requests(user.id, true).await?;
+    let sent = state.store.pending_requests(user.id, false).await?;
+
+    let mut ids: Vec<Uuid> = friendships.keys().copied().collect();
+    ids.extend(received.iter().map(|request| request.sender_id));
+    ids.extend(sent.iter().map(|request| request.receiver_id));
+    let profiles = state.store.users(&ids).await?;
+
+    let mut friends = Vec::new();
+    for (friend_id, conversation_id) in friendships {
+        let Some(profile) = profiles.get(&friend_id) else { continue };
+        let online = is_online(&state, friend_id).await;
+        friends.push(Friend {
+            id: friend_id,
+            username: profile.username.clone(),
+            identity_pk: profile.identity_pk.clone(),
+            kex_pk: profile.kex_pk.clone(),
+            kex_key_signature: profile.kex_key_signature.clone(),
+            conversation_id,
+            online,
+            last_seen: if online || profile.hide_last_seen { None } else { profile.last_seen },
+        });
+    }
+    friends.sort_by(|a, b| a.username.cmp(&b.username));
+
+    let view = |id: String, other: Uuid, created_at| {
+        profiles.get(&other).map(|profile| RequestView { id, user_id: other, username: profile.username.clone(), created_at })
+    };
+    Ok(Json(FriendsResponse {
+        friends,
+        pending_received: received.into_iter().filter_map(|request| view(request.id, request.sender_id, request.created_at)).collect(),
+        pending_sent: sent.into_iter().filter_map(|request| view(request.id, request.receiver_id, request.created_at)).collect(),
+    }))
 }
 
 #[derive(Deserialize)]
@@ -56,101 +147,42 @@ pub async fn send_friend_request(
     Extension(user): Extension<AuthUser>,
     Json(input): Json<FriendRequestInput>,
 ) -> Result<Json<Value>, ApiError> {
-    if !state
-        .limits
-        .allow("friend-request", user.id, 10, Duration::from_secs(60 * 60))
-        .await
-    {
-        return Err(ApiError::TooManyRequests("You have sent too many friend requests. Try again later.".into()));
+    if !state.limits.allow("friend-request", user.id, 10, Duration::from_secs(60 * 60)).await {
+        return Err(ApiError::TooManyRequests("You have sent too many requests. Try again later.".into()));
     }
     if input.receiver_id == user.id {
-        return Err(ApiError::BadRequest(
-            "You cannot send a friend request to yourself.".into(),
-        ));
+        return Err(ApiError::BadRequest("You cannot send a request to yourself.".into()));
     }
-
-    let receiver_exists: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM profiles WHERE id = $1)")
-            .bind(input.receiver_id)
-            .fetch_one(&state.db)
-            .await?;
-    if !receiver_exists {
+    if state.store.user(input.receiver_id).await?.is_none() {
         return Err(ApiError::NotFound("User not found.".into()));
     }
-
-    // Their pending request to us takes priority: accepting is the right action,
-    // and letting both directions sit pending would be confusing.
-    let incoming_pending: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM friend_requests WHERE sender_id = $1 AND receiver_id = $2 AND status = 'pending')",
-    )
-    .bind(input.receiver_id)
-    .bind(user.id)
-    .fetch_one(&state.db)
-    .await?;
-    if incoming_pending {
-        return Err(ApiError::Conflict(
-            "This user already sent you a request — accept it instead.".into(),
-        ));
+    if friends_of(&state, user.id).await?.contains_key(&input.receiver_id) {
+        return Err(ApiError::Conflict("You are already connected.".into()));
+    }
+    // Their pending request to us takes priority: accepting is the right action.
+    if let Some(incoming) = state.store.request(input.receiver_id, user.id).await?
+        && incoming.status == RequestStatus::Pending
+    {
+        return Err(ApiError::Conflict("This user already sent you a request. Accept it instead.".into()));
     }
 
-    let existing: Option<(String, i16)> = sqlx::query_as(
-        "SELECT status, attempts FROM friend_requests WHERE sender_id = $1 AND receiver_id = $2",
-    )
-    .bind(user.id)
-    .bind(input.receiver_id)
-    .fetch_optional(&state.db)
-    .await?;
-
-    let attempts = match existing.as_ref().map(|(status, attempts)| (status.as_str(), *attempts)) {
-        // Terminal. The receiver is already hidden from this user's search, so
-        // reaching here means a stale client or a hand-crafted request.
-        Some(("blocked", _)) => {
-            return Err(ApiError::Forbidden(
-                "You can no longer send requests to this user.".into(),
-            ));
-        }
-        Some(("accepted", _)) => return Err(ApiError::Conflict("You are already friends.".into())),
-        Some(("pending", _)) => {
-            return Err(ApiError::Conflict("Your request is still pending.".into()));
-        }
-        Some(("rejected", 1)) => 2,
-        Some(("rejected", _)) => {
-            return Err(ApiError::Forbidden(
-                "You can no longer send requests to this user.".into(),
-            ));
-        }
-        _ => 1,
+    let attempts = match state.store.request(user.id, input.receiver_id).await? {
+        Some(existing) => match existing.status {
+            RequestStatus::Pending => return Err(ApiError::Conflict("Your request is still pending.".into())),
+            RequestStatus::Accepted => return Err(ApiError::Conflict("You are already connected.".into())),
+            RequestStatus::Rejected if existing.attempts < 2 => 2,
+            RequestStatus::Rejected | RequestStatus::Blocked => {
+                return Err(ApiError::Forbidden("You can no longer send requests to this user.".into()));
+            }
+        },
+        None => 1,
     };
+    state.store.put_request(user.id, input.receiver_id, attempts).await?;
 
-    sqlx::query(
-        r#"
-        INSERT INTO friend_requests (sender_id, receiver_id, status, attempts)
-        VALUES ($1, $2, 'pending', $3)
-        ON CONFLICT (sender_id, receiver_id)
-        DO UPDATE SET status = 'pending', attempts = $3, updated_at = NOW()
-        "#,
-    )
-    .bind(user.id)
-    .bind(input.receiver_id)
-    .bind(attempts)
-    .execute(&state.db)
-    .await?;
+    publish(&state, EventTarget::User(input.receiver_id), "friend.request", json!({ "from": user.id, "username": user.username }));
+    notify(&state, input.receiver_id, Push::FriendRequest { from_username: user.username.clone() }).await;
 
-    publish(
-        &state,
-        EventTarget::User(input.receiver_id),
-        "friend.request",
-        json!({ "from": user.id, "username": user.username }),
-    );
-    // Reaches a device whose app is fully closed; the WebSocket event above
-    // covers every case where Timber is still running.
-    crate::routes::calls::send_friend_push(&state, input.receiver_id, "friend-request", &user.username).await;
-
-    Ok(Json(json!({
-        "success": true,
-        "attempts": attempts,
-        "last_chance": attempts == 2,
-    })))
+    Ok(Json(json!({ "success": true, "attempts": attempts, "last_chance": attempts == 2 })))
 }
 
 #[derive(Deserialize)]
@@ -161,199 +193,133 @@ pub struct RespondInput {
 pub async fn respond_friend_request(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
-    Path(request_id): Path<Uuid>,
+    Path(request_id): Path<String>,
     Json(input): Json<RespondInput>,
 ) -> Result<Json<Value>, ApiError> {
-    let mut tx = state.db.begin().await?;
-
-    let (sender_id, attempts): (Uuid, i16) = sqlx::query_as(
-        r#"
-        SELECT sender_id, attempts FROM friend_requests
-        WHERE id = $1 AND receiver_id = $2 AND status = 'pending'
-        FOR UPDATE
-        "#,
-    )
-    .bind(request_id)
-    .bind(user.id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| ApiError::NotFound("Pending friend request not found.".into()))?;
+    let (sender, receiver) = request_id
+        .split_once('_')
+        .and_then(|(sender, receiver)| Some((sender.parse::<Uuid>().ok()?, receiver.parse::<Uuid>().ok()?)))
+        .ok_or_else(|| ApiError::NotFound("Request not found.".into()))?;
+    if receiver != user.id {
+        return Err(ApiError::NotFound("Request not found.".into()));
+    }
+    let request = state
+        .store
+        .request(sender, receiver)
+        .await?
+        .filter(|request| request.status == RequestStatus::Pending)
+        .ok_or_else(|| ApiError::NotFound("Pending request not found.".into()))?;
 
     if !input.approve {
-        // First rejection leaves the door open for one more try; the second closes it.
-        let status = if attempts >= 2 { "blocked" } else { "rejected" };
-        sqlx::query("UPDATE friend_requests SET status = $2, updated_at = NOW() WHERE id = $1")
-            .bind(request_id)
-            .bind(status)
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
+        let status = state.store.reject(&request).await?.ok_or_else(|| ApiError::Conflict("That request just changed. Refresh and try again.".into()))?;
         return Ok(Json(json!({ "success": true, "status": status })));
     }
 
-    sqlx::query("UPDATE friend_requests SET status = 'accepted', updated_at = NOW() WHERE id = $1")
-        .bind(request_id)
-        .execute(&mut *tx)
-        .await?;
-
-    // Canonical ordering plus the UNIQUE constraint means this is idempotent even
-    // if both sides somehow accept concurrently.
-    let conversation_id: Uuid = sqlx::query_scalar(
-        r#"
-        INSERT INTO conversations (user_a, user_b)
-        VALUES (LEAST($1, $2), GREATEST($1, $2))
-        ON CONFLICT (user_a, user_b) DO UPDATE SET user_a = conversations.user_a
-        RETURNING id
-        "#,
-    )
-    .bind(user.id)
-    .bind(sender_id)
-    .fetch_one(&mut *tx)
-    .await?;
-
-    tx.commit().await?;
-
-    // Both sides receive a small connection-growth milestone, subject to the
-    // daily cap. A connection is always mutual; sending requests earns nothing.
-    for participant in [user.id, sender_id] {
-        let award = growth::award(
-            &state.db,
-            participant,
-            GrowthKind::Connection,
-            POINTS_PER_CONNECTION,
-        )
-        .await?;
-        if let Some(level) = award.promoted_to {
-            publish(
-                &state,
-                EventTarget::User(participant),
-                "growth.stage_reached",
-                json!({ "level": level, "name": crate::models::level_name(level) }),
-            );
-        }
-    }
+    let conversation_id = state
+        .store
+        .accept(&request)
+        .await?
+        .ok_or_else(|| ApiError::Conflict("That request just changed. Refresh and try again.".into()))?;
+    forget_friends(&state, &[sender, receiver]).await;
 
     publish(
         &state,
-        EventTarget::User(sender_id),
+        EventTarget::User(sender),
         "friend.accepted",
         json!({ "by": user.id, "username": user.username, "conversation_id": conversation_id }),
     );
-    crate::routes::calls::send_friend_push(&state, sender_id, "friend-accepted", &user.username).await;
+    notify(&state, sender, Push::FriendAccepted { by_username: user.username.clone() }).await;
 
-    Ok(Json(json!({
-        "success": true,
-        "status": "accepted",
-        "conversation_id": conversation_id,
-    })))
+    Ok(Json(json!({ "success": true, "status": "accepted", "conversation_id": conversation_id })))
 }
 
-pub async fn get_friends(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-) -> Result<Json<FriendsResponse>, ApiError> {
-    let friends = sqlx::query_as::<_, FriendRow>(
-        r#"
-        WITH accepted AS (
-            SELECT CASE WHEN sender_id = $1 THEN receiver_id ELSE sender_id END AS friend_id
-            FROM friend_requests
-            WHERE status = 'accepted' AND (sender_id = $1 OR receiver_id = $1)
-        )
-        SELECT
-            p.id, p.username, p.avatar_url, p.is_online, p.level, p.kex_pk,
-            p.identity_pk, p.kex_key_signature,
-            c.id AS conversation_id
-        FROM accepted a
-        JOIN profiles p ON p.id = a.friend_id
-        LEFT JOIN conversations c
-            ON c.user_a = LEAST($1, p.id) AND c.user_b = GREATEST($1, p.id)
-        ORDER BY p.username ASC
-        "#,
-    )
-    .bind(user.id)
-    .fetch_all(&state.db)
-    .await?;
-
-    let received = sqlx::query_as::<_, FriendRequestRow>(
-        r#"
-        SELECT fr.id, fr.sender_id AS user_id, p.username, p.avatar_url, p.is_online,
-               p.level, fr.created_at
-        FROM friend_requests fr
-        JOIN profiles p ON p.id = fr.sender_id
-        WHERE fr.receiver_id = $1 AND fr.status = 'pending'
-        ORDER BY fr.created_at DESC
-        "#,
-    )
-    .bind(user.id)
-    .fetch_all(&state.db)
-    .await?;
-
-    let sent = sqlx::query_as::<_, FriendRequestRow>(
-        r#"
-        SELECT fr.id, fr.receiver_id AS user_id, p.username, p.avatar_url, p.is_online,
-               p.level, fr.created_at
-        FROM friend_requests fr
-        JOIN profiles p ON p.id = fr.receiver_id
-        WHERE fr.sender_id = $1 AND fr.status = 'pending'
-        ORDER BY fr.created_at DESC
-        "#,
-    )
-    .bind(user.id)
-    .fetch_all(&state.db)
-    .await?;
-
-    Ok(Json(FriendsResponse {
-        friends: friends.into_iter().map(Friend::from).collect(),
-        pending_received: received.into_iter().map(FriendRequestView::from).collect(),
-        pending_sent: sent.into_iter().map(FriendRequestView::from).collect(),
-    }))
-}
-
-pub async fn get_pending_requests_count(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-) -> Result<Json<Value>, ApiError> {
-    let count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM friend_requests WHERE receiver_id = $1 AND status = 'pending'",
-    )
-    .bind(user.id)
-    .fetch_one(&state.db)
-    .await?;
-    Ok(Json(json!({ "count": count })))
-}
-
-/// Remove a friendship. The conversation row and its ciphertext are deleted with it.
+/// Remove a contact. Messages already on the two phones stay there.
 pub async fn remove_friend(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Path(friend_id): Path<Uuid>,
 ) -> Result<Json<Value>, ApiError> {
-    let mut tx = state.db.begin().await?;
-    sqlx::query(
-        r#"
-        DELETE FROM friend_requests
-        WHERE status = 'accepted'
-          AND ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))
-        "#,
-    )
-    .bind(user.id)
-    .bind(friend_id)
-    .execute(&mut *tx)
-    .await?;
-
-    sqlx::query("DELETE FROM conversations WHERE user_a = LEAST($1, $2) AND user_b = GREATEST($1, $2)")
-        .bind(user.id)
-        .bind(friend_id)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
-
-    publish(
-        &state,
-        EventTarget::User(friend_id),
-        "friend.removed",
-        json!({ "by": user.id }),
-    );
-
+    state.store.remove_friendship(user.id, friend_id).await?;
+    forget_friends(&state, &[user.id, friend_id]).await;
+    publish(&state, EventTarget::User(friend_id), "friend.removed", json!({ "by": user.id }));
     Ok(Json(json!({ "success": true })))
+}
+
+#[derive(Serialize)]
+pub struct SearchResult {
+    id: Uuid,
+    username: String,
+    /// `friends`, `pending` (you asked), `incoming` (they asked) or `none`.
+    relation: &'static str,
+}
+
+#[derive(Deserialize)]
+pub struct SearchQuery {
+    q: Option<String>,
+}
+
+pub async fn search_users(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    axum::extract::Query(query): axum::extract::Query<SearchQuery>,
+) -> Result<Json<Vec<SearchResult>>, ApiError> {
+    if !state.limits.allow("user-search", user.id, 60, Duration::from_secs(60)).await {
+        return Err(ApiError::TooManyRequests("Too many searches. Try again shortly.".into()));
+    }
+    let search = normalize_search(query.q.as_deref().unwrap_or(""));
+    if search.len() < 2 {
+        return Ok(Json(Vec::new()));
+    }
+
+    let matches = state.store.search_usernames(&search, 20).await?;
+    if matches.is_empty() {
+        return Ok(Json(Vec::new()));
+    }
+    let friends = friends_of(&state, user.id).await?;
+    let mine = state.store.sent_requests(user.id).await?;
+    let incoming = state.store.pending_requests(user.id, true).await?;
+
+    Ok(Json(
+        matches
+            .into_iter()
+            .filter(|(_, id)| *id != user.id)
+            // Someone who said no twice stops being findable by that person.
+            .filter(|(_, id)| !mine.iter().any(|request| request.receiver_id == *id && request.status == RequestStatus::Blocked))
+            .map(|(username, id)| {
+                let relation = if friends.contains_key(&id) {
+                    "friends"
+                } else if mine.iter().any(|request| request.receiver_id == id && request.status == RequestStatus::Pending) {
+                    "pending"
+                } else if incoming.iter().any(|request| request.sender_id == id) {
+                    "incoming"
+                } else {
+                    "none"
+                };
+                SearchResult { id, username, relation }
+            })
+            .collect(),
+    ))
+}
+
+/// Lowercase, without a leading `@`, and only characters a username can contain.
+pub fn normalize_search(raw: &str) -> String {
+    raw.trim()
+        .trim_start_matches('@')
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_')
+        .take(20)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_search;
+
+    #[test]
+    fn search_terms_are_reduced_to_username_characters() {
+        assert_eq!(normalize_search("  @Ada_O "), "ada_o");
+        assert_eq!(normalize_search("ad a;--"), "ada");
+        assert_eq!(normalize_search(&"x".repeat(40)).len(), 20);
+    }
 }

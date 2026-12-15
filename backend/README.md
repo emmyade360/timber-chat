@@ -1,119 +1,102 @@
-# Timber backend
+# TimbaChat backend
 
-Axum + SQLx over Postgres. It authenticates signatures, enforces the friendship
-rules, routes sealed envelopes, and tracks progression. It cannot read a message:
-there is no plaintext column in the schema and no decryption key in the process.
+A relay for the TimbaChat Android app, in Rust (Axum). It checks signatures,
+enforces who may reach whom, holds sealed messages only until the recipient's
+phone collects them, and wakes closed apps with push notifications. It has no key
+that could open a message: chats live on the phones.
+
+Data lives in **Firestore** (collections prefixed with `FIRESTORE_PREFIX`, `timba_`
+in production) and push goes through **Firebase Cloud Messaging**, both reached
+with one service account. Sessions, sign-in challenges, socket tickets and ringing
+calls live in memory, so the service runs as a **single instance**.
 
 ## Layout
 
 | Module | Responsibility |
 | --- | --- |
-| `auth.rs` | Challenge/response login, key attestation, opaque session and socket tickets |
-| `levels.rs` | The 21-stage connection-growth path and stage resolution |
-| `growth.rs` | Awarding bounded, consent-based connection growth |
-| `models.rs` | Row and wire types (none of which can carry message text) |
-| `ws.rs` | One websocket per user; opaque sends, scheduled delivery, typing, receipts, presence |
-| `routes/webrtc.rs` | Authenticated STUN/TURN configuration and short-lived coturn credentials |
-| `routes/` | `friends`, `conversations`, `explore`, `users`, `upload` |
+| `auth.rs` | Challenge/response sign-in, in-memory sessions and one-time socket tickets |
+| `store.rs` | Every Firestore read and write: accounts, contacts, devices, inbox |
+| `firestore.rs` | A small Firestore REST client (get, batch get, query, atomic commit) |
+| `google.rs` | Service-account access tokens shared by Firestore and FCM |
+| `fcm.rs` | Push notifications; message pushes name the sender, never the text |
+| `ws.rs` | One socket per phone: inbox delivery, sends, read receipts, presence, call relay |
+| `routes/friends.rs` | Search, requests, accept/reject, remove; cached friendship lookups |
+| `routes/users.rs` | Own account, privacy, account deletion, public keys, push tokens |
+| `routes/calls.rs` | Calls ringing a phone whose app was closed |
+| `routes/webrtc.rs` | STUN/TURN configuration and ten-minute coturn credentials |
 
-## Authentication
+## What the server keeps
 
-No passwords. An account is an Ed25519 public key, and the account id is
-`UUIDv8(SHA-256(public key))` — derived the same way on both sides, so the mapping
-needs no lookup table and no server-assigned identifier.
-
-1. `POST /auth/challenge { identity_pk }` → a 32-byte nonce, valid 120s.
-2. Client signs the nonce with the key derived from its recovery phrase.
-3. `POST /auth/register` (or `/auth/register/anonymous`) includes an Ed25519 signature binding the deterministic
-   X25519 key to the account; clients reject peers without that proof.
-4. Either registration endpoint or `POST /auth/login` exchanges the signature for a
-   revocable, opaque bearer session valid for 15 minutes.
-
-Anonymous registration requires the same chosen username, public keys, key
-attestation, nonce signature, and optional invitation as standard registration.
-The endpoint sets `is_anonymous=true`; clients cannot override that mode in the
-payload. Both registration responses, login, and `GET /api/users/me` return the
-owner-only `is_anonymous` flag. Public profiles, friends, and search omit it.
-Existing accounts default to `false` through migration 0011.
-
-The browser stages signup keys and details encrypted in IndexedDB before making
-a registration request. Retries sign in to an already-created identity, and a
-successful signup atomically promotes those same keys into the active vault.
-Anonymous sessions disable optional usage analytics and automatic backup nudges.
-They retain the normal username search and consent-based friendship rules;
-Explore remains opt-in. Device storage can still be cleared by its owner or
-browser, so a UUID alone is never advertised as a recovery credential.
-
-Challenges use a server-generated 32-byte CSPRNG nonce and are deleted only after
-a valid signature. An invalid request cannot consume or replace a live challenge
-for a public identity key; successful nonces are strictly single-use. Timber never
-stores, receives, or returns BIP39 words or word hashes.
-
-`POST /api/ws-ticket` exchanges a valid bearer for a one-time 60-second ticket.
-The browser offers it with the `timber-v1` WebSocket subprotocol; no long-lived
-credential appears in a URL. `POST /api/auth/logout` revokes the current session.
-
-## WebRTC calls
-
-`GET /api/webrtc/ice-servers` returns deployment-provided STUN/TURN configuration only
-to an authenticated account. When `WEBRTC_TURN_SHARED_SECRET` is set, it returns a
-ten-minute account-scoped coturn REST credential rather than a long-lived relay secret.
-`call.offer`, `call.answer`, `call.ice-candidate`, and `call.end` are authenticated
-WebSocket events. Each is authorized against an accepted 1:1 conversation, rate-limited,
-and relayed only to the other participant. SDP and ICE are sealed with the conversation
-key before relay; a pending encrypted setup record can exist for at most 60 seconds to
-wake an installed PWA, then is deleted. Plaintext signaling is neither stored nor logged.
-
-Audio/video itself does not enter this service. Browsers use WebRTC DTLS-SRTP directly,
-or encrypted through the configured TURN relay. Production needs explicit STUN/TURN
-configuration for reliable calls across NATs and HTTPS/WSS for browser media permission.
-
-## The two-strike friendship rule
-
-| State | Sender asks again | Receiver declines |
+| Collection | Document id | Holds |
 | --- | --- | --- |
-| none | → `pending` (attempt 1) | → `rejected` |
-| `rejected`, attempt 1 | → `pending` (attempt 2) | → `blocked` |
-| `blocked` | 403, and the receiver is gone from their search | — |
+| `users` | account id | username, public keys, last seen, hide-last-seen flag |
+| `usernames` | username | the account id (one claim per name) |
+| `friend_requests` | `<sender>_<receiver>` | status, attempts |
+| `friendships` | `<low id>_<high id>` | both ids, conversation id |
+| `devices` | hash of push token | owner, push token |
+| `inbox` | `<recipient>_<uuid>` | one sealed message or read receipt, until acknowledged (30 days at most) |
 
-The block is directional. The receiver can still find the sender and start their own
-request if they change their mind.
+Deleting an account removes all of it and frees the username.
 
-## Invites
+## Sign-in
 
-`GET /api/invite` returns the caller's code and joining count. `GET /invites/{code}` is
-public so an invite landing page can name the inviter before the visitor has an account.
+No passwords. An account is an Ed25519 public key, and its id is
+`UUIDv8(SHA-256(public key))`, derived the same way on the phone.
 
-Redemption happens during registration and is deliberately forgiving: a code that does not
-resolve is ignored rather than failing the signup, because the account is already valid and
-losing it to a mistyped link would be the worse outcome. Redemption also creates the
-friendship and conversation — unless either side has blocked the other, so an invite link
-cannot be used to route around a block.
+1. `POST /auth/challenge {identity_pk}` → `{nonce, expires_at, registered}`. The nonce lasts 120 s.
+2. The phone signs the nonce with the key derived from its 12-word phrase.
+3. `POST /auth/register {identity_pk, kex_pk, kex_key_signature, username, signature}`
+   or `POST /auth/login {identity_pk, signature}` → `{token, expires_at, user_id, username}`.
 
-Invites confer no growth, status, or referral reward.
+Sessions last 24 hours. When one ends (or the server restarts), the phone repeats
+the three steps silently. `kex_key_signature` is the identity key's signature over
+the chat key, so a relay cannot swap keys; phones verify it before encrypting.
 
-## Explore
+## HTTP API (bearer token)
 
-`/api/explore/*` is protected and intentionally separate from chat envelopes. A visible
-card contains only a public HTTPS photo URL, short bio, and controlled interests. The
-matching metro remains write-only, no coordinates are collected, and card payloads never
-include presence, last-seen, safety numbers, or social-graph data. Rate limits cap card
-refreshes, likes, passes, reports, and profile changes. Mutual likes create the existing
-accepted friend relationship and conversation only when both profiles have an attested
-chat-key binding.
+| Method and path | Purpose |
+| --- | --- |
+| `GET /health` | Instant liveness, no database work; polled while a free server wakes |
+| `GET /api/me` · `DELETE /api/me` | Own account · delete it everywhere |
+| `PATCH /api/me/privacy {hide_last_seen}` | Hide or show last seen to contacts |
+| `POST /api/devices {token, platform}` · `DELETE /api/devices {token}` | Push token for this phone |
+| `GET /api/users/search?q=` | Username prefix search; each result has `relation`: `friends`, `pending`, `incoming`, `none` |
+| `GET /api/users/{id}` | Public keys of an account |
+| `GET /api/friends` | Contacts (keys, conversation id, `online`, `last_seen`) and pending requests both ways |
+| `POST /api/friends/request {receiver_id}` | Send a request (a second rejection blocks) |
+| `POST /api/friends/requests/{id}/respond {approve}` | Accept or reject; accept returns the conversation id |
+| `DELETE /api/friends/{id}` | Remove a contact |
+| `GET /api/calls/pending` | Calls ringing for you, with the sealed offer and early ICE candidates |
+| `GET /api/webrtc/ice-servers` | STUN/TURN for calls |
+| `POST /api/ws-ticket` · `POST /api/auth/logout` | One-time socket ticket · end this session |
 
-## What the server stores for a message
+## Socket (`GET /ws`)
 
-`(id, conversation_id, sender_id, envelope_version, nonce, ciphertext, created_at)`
+Offer subprotocols `timber-v1` and the ticket. Native apps send no `Origin`; a
+browser's `Origin` must be in `ALLOWED_ORIGINS`. Frames are `{type, payload}`.
 
-The ciphertext is authenticated against `(conversation_id, sender_id)` on the client,
-so tampering with routing or attribution is detectable by the recipient.
+**On connect** the server sends `inbox.items {items}` with everything waiting.
 
-## Supabase
+| Phone sends | Server does |
+| --- | --- |
+| `message.send {conversation_id, envelope_version, nonce, ciphertext, client_id}` | Stores it for the contact, answers `message.sent {client_id, id, sent_at}` (one tick), delivers `inbox.items` live or pushes "New message from …" |
+| `inbox.ack {ids}` | Deletes those items (only your own) |
+| `inbox.sync` | Answers `inbox.items` again |
+| `receipt.read {conversation_id, message_ids}` | Queues a `read` item for the sender (two ticks) |
+| `call.offer {conversation_id, call_id, media, envelope_version, nonce, ciphertext}` | Relays it, holds it for 45 s, and sends a data-only `call` push for the full-screen ringer |
+| `call.answer` · `call.ice-candidate` · `call.ringing` | Relayed to the other phone |
+| `call.end {conversation_id, call_id, reason}` | Relayed; an unanswered call also gets a `call-ended` push to stop ringing |
 
-Used for Postgres and object storage only — **not** for authentication. The
-`chat-files` bucket must be private. Uploads are encrypted before they arrive,
-stored as `application/octet-stream` under random names, and downloaded only via
-an authenticated conversation-participant route with `Content-Disposition: attachment`.
-The relay cannot magic-byte scan or virus-scan an E2EE ciphertext blob without
-breaking the non-custodial model.
+The server also sends `presence.online` and `presence.offline {user_id, last_seen?}`
+(contacts only), `friend.request`, `friend.accepted`, `friend.removed`,
+`sync.required` (re-run `inbox.sync`) and `error {scope}`.
+
+A ping goes out every 25 s so proxies keep idle sockets open.
+
+## Running it
+
+```sh
+cp .env.example .env   # service account + a throwaway FIRESTORE_PREFIX
+cargo run
+cargo test && cargo clippy --all-targets -- -D warnings
+```

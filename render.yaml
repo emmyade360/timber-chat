@@ -3,7 +3,9 @@ services:
     runtime: rust
     name: timber-chat
     rootDir: backend
-    plan: starter
+    # Free instances sleep after about 15 idle minutes and take up to a minute to
+    # wake. The app's sign-in screen waits for that (with retries) on purpose.
+    plan: free
     numInstances: 1
     buildCommand: cargo build --release --locked
     startCommand: ./target/release/timber-chat-backend
@@ -17,25 +19,19 @@ services:
     envVars:
       - key: RUST_LOG
         value: info
-      - key: DATABASE_MAX_CONNECTIONS
-        value: "5"
-      - key: SUPABASE_DB_URL
+      # Service-account JSON (raw or base64) for the Firebase project that holds
+      # Firestore and sends push notifications.
+      - key: FIREBASE_SERVICE_ACCOUNT
         sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_KEY
-        sync: false
+      # Collection-name prefix, so TimbaChat shares the Firebase project safely.
+      - key: FIRESTORE_PREFIX
+        value: timba_
+      # Optional. Browser origins allowed to call the API; the Android app needs none.
       - key: ALLOWED_ORIGINS
-        # The deployed browser origin. Keep this exact (no trailing slash) so
-        # CORS and WebSocket origin checks accept only the Timber web app.
-        value: https://timbachat.vercel.app
+        sync: false
       - key: WEBRTC_STUN_URLS
         sync: false
       - key: WEBRTC_TURN_URLS
         sync: false
       - key: WEBRTC_TURN_SHARED_SECRET
-        sync: false
-      - key: WEB_PUSH_VAPID_PRIVATE_KEY
-        sync: false
-      - key: WEB_PUSH_VAPID_SUBJECT
         sync: false

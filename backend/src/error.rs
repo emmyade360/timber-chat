@@ -19,15 +19,9 @@ pub enum ApiError {
     NotFound(String),
     Conflict(String),
     TooManyRequests(String),
+    /// Firestore, FCM or Google sign-in failed. Logged in full, answered generically.
     Upstream(String),
-    Database(sqlx::Error),
     Internal(String),
-}
-
-impl From<sqlx::Error> for ApiError {
-    fn from(error: sqlx::Error) -> Self {
-        Self::Database(error)
-    }
 }
 
 impl IntoResponse for ApiError {
@@ -36,34 +30,18 @@ impl IntoResponse for ApiError {
         // in full and answered with something generic, so internals never leak.
         let (status, message) = match self {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
-            Self::Unauthorized => (
-                StatusCode::UNAUTHORIZED,
-                "Invalid or missing access token".into(),
-            ),
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Invalid or missing access token".into()),
             Self::Forbidden(message) => (StatusCode::FORBIDDEN, message),
             Self::NotFound(message) => (StatusCode::NOT_FOUND, message),
             Self::Conflict(message) => (StatusCode::CONFLICT, message),
             Self::TooManyRequests(message) => (StatusCode::TOO_MANY_REQUESTS, message),
             Self::Upstream(message) => {
                 warn!(%message, "Upstream request failed");
-                (
-                    StatusCode::BAD_GATEWAY,
-                    "A storage service is unavailable".into(),
-                )
-            }
-            Self::Database(error) => {
-                error!(%error, "Database query failed");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Database operation failed".into(),
-                )
+                (StatusCode::BAD_GATEWAY, "A storage service is unavailable".into())
             }
             Self::Internal(message) => {
                 error!(%message, "Unexpected server error");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Unexpected server error".into(),
-                )
+                (StatusCode::INTERNAL_SERVER_ERROR, "Unexpected server error".into())
             }
         };
 

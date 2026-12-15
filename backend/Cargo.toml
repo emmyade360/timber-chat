@@ -4,24 +4,22 @@ version = "1.0.0"
 edition = "2024"
 
 [dependencies]
-axum = { version = "0.8", features = ["multipart", "ws"] }
+axum = { version = "0.8", features = ["ws"] }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 dotenvy = "0.15"
 ed25519-dalek = "2"
 futures-util = "0.3"
 hmac = "0.12"
+jsonwebtoken = "9"
 rand = "0.8"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
 sha1 = "0.10"
-openssl = { version = "0.10", features = ["vendored"] }
-sqlx = { version = "0.8", features = ["chrono", "macros", "migrate", "postgres", "runtime-tokio-rustls", "uuid"] }
+sha2 = "0.10"
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.6", features = ["cors", "limit", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["serde", "v4"] }
-web-push = "0.11"
