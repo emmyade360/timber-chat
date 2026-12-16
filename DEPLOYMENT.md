@@ -41,8 +41,8 @@ collections starting with `FIRESTORE_PREFIX`, and phones never talk to Firestore
 
 ## Android app (EAS)
 
-One-time: in `mobile/`, run `npx eas-cli init` and put the project id in
-`app.config.js` (`EAS_PROJECT_ID`).
+The EAS project is `@adejorion/timbachat`, linked in `mobile/app.config.js`. Run EAS
+commands from `mobile/`.
 
 Each release:
 

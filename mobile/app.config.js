@@ -1,12 +1,13 @@
 // TimbaChat for Android. google-services.json comes from the Firebase project
 // (Android app com.timbachat.app); EAS can also supply it as a file env var.
-// After `npx eas-cli init`, put the printed project id in EAS_PROJECT_ID below.
-const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID || undefined;
+// The EAS project @adejorion/timbachat (created with `npx eas-cli init`).
+const EAS_PROJECT_ID = "cb52f4dc-613e-47ed-8b92-49164f1a1cce";
 
 export default {
   expo: {
     name: "TimbaChat",
     slug: "timbachat",
+    owner: "adejorion",
     version: "1.0.0",
     orientation: "portrait",
     icon: "./assets/icon.png",
@@ -39,7 +40,7 @@ export default {
         "android.permission.WRITE_EXTERNAL_STORAGE",
       ],
     },
-    extra: EAS_PROJECT_ID ? { eas: { projectId: EAS_PROJECT_ID } } : {},
+    extra: { eas: { projectId: EAS_PROJECT_ID } },
     plugins: [
       "expo-secure-store",
       "expo-sqlite",

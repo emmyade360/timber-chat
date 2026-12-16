@@ -50,8 +50,8 @@ video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat
 1. **Firebase**: in the Firebase project the backend uses, add an Android app with
    package `com.timbachat.app` and download its `google-services.json` into this
    folder. Git ignores it; the root `.easignore` still uploads it to EAS.
-2. **EAS**: `npx eas-cli init` (logs in and creates the project), then put the
-   printed project id in `app.config.js` (`EAS_PROJECT_ID`).
+2. **EAS**: the project is `@adejorion/timbachat`; its id is in `app.config.js`
+   (`EAS_PROJECT_ID`). Run EAS commands from this folder, not the portfolio's.
 
 ## Build the APK
 
