@@ -93,7 +93,8 @@ check(await until(() => ada.repo.messages(conversation).at(-1).status === "read"
 ada.chat.stop();
 const queued = ada.chat.sendText(conversation, "written offline");
 check(queued.status === "sending" && ada.repo.outbox().length === 1, "a message written offline waits in the outbox");
-check(await until(() => tobi.repo.contactById(ada.session.userId)?.online === false), "tobi sees ada go offline");
+// Hosted behind a proxy (Render), a closed socket can take ~10 s to be noticed.
+check(await until(() => tobi.repo.contactById(ada.session.userId)?.online === false, 20000), "tobi sees ada go offline");
 ada.chat.start();
 check(await until(() => tobi.repo.messages(conversation).some((m) => m.body === "written offline")), "it is delivered when ada reconnects");
 check(await until(() => ada.repo.outbox().length === 0), "the outbox empties");
