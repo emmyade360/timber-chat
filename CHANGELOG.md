@@ -2,6 +2,15 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.6.0 — 2026-12-16
+
+### Features
+
+- **app:** publish TimbaChat 1.0.3 for Android (94c9322)
+- **app:** floating minimised calls, cleaner call screen, and EAS Update (168c1bd)
+
+Compared with [v2.5.0](../../compare/v2.5.0...v2.6.0).
+
 ## 2.5.0 — 2026-12-16
 
 ### Features
