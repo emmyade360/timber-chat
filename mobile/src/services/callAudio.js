@@ -13,6 +13,7 @@ const guard = (action) => (...args) => {
 };
 
 let started = false;
+let speakerOn = false;
 
 export const callAudio = {
   /** Call audio mode; with `ringback`, the caller hears a ringing tone until answered. */
@@ -21,15 +22,23 @@ export const callAudio = {
     started = true;
     InCallManager.start({ media: media === "video" ? "video" : "audio", ...(ringback ? { ringback: "_DTMF_" } : {}) });
     InCallManager.setKeepScreenOn(true);
-    if (media === "video") InCallManager.setForceSpeakerphoneOn(true);
+    // Video calls start on the loudspeaker, voice calls on the earpiece.
+    speakerOn = media === "video";
+    InCallManager.setForceSpeakerphoneOn(speakerOn);
   }),
   stopRingback: guard(() => InCallManager.stopRingback()),
   stop: guard(() => {
     if (!started) return;
     started = false;
+    speakerOn = false;
     InCallManager.stop();
   }),
-  setSpeaker: guard((on) => InCallManager.setForceSpeakerphoneOn(on)),
+  setSpeaker: guard((on) => {
+    speakerOn = !!on;
+    InCallManager.setForceSpeakerphoneOn(speakerOn);
+  }),
+  /** Whether the loudspeaker is on, kept here so it survives the call screen being minimised. */
+  isSpeakerOn: () => speakerOn,
   startRingtone: guard(() => InCallManager.startRingtone("_DEFAULT_", [0, 800, 400], "", 45)),
   stopRingtone: guard(() => InCallManager.stopRingtone()),
 };

@@ -8,7 +8,19 @@ export default {
     name: "TimbaChat",
     slug: "timbachat",
     owner: "adejorion",
-    version: "1.0.2",
+    version: "1.0.3",
+    // Over-the-air updates (EAS Update): screen and logic changes reach installed
+    // phones without a new APK. The runtime version is a fingerprint of the native
+    // code, so an update only goes to APKs it's compatible with; a native change
+    // (Kotlin, permissions, a new native library) still needs a build.
+    runtimeVersion: { policy: "fingerprint" },
+    updates: {
+      url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
+      // Open at once with what's on the phone; fetch any update in the background
+      // and use it from the next launch. Nothing waits on a slow network.
+      checkAutomatically: "ON_LOAD",
+      fallbackToCacheTimeout: 0,
+    },
     orientation: "portrait",
     icon: "./assets/icon.png",
     userInterfaceStyle: "light",

@@ -44,7 +44,22 @@ collections starting with `FIRESTORE_PREFIX`, and phones never talk to Firestore
 The EAS project is `@adejorion/timbachat`, linked in `mobile/app.config.js`. Run EAS
 commands from `mobile/`.
 
-Each release:
+**Most changes don't need an APK.** Screens, text and app logic (anything in
+`mobile/src`, `App.js`, `index.js`) ship over the air with EAS Update: phones fetch
+it in the background and use it from their next launch.
+
+```sh
+cd mobile
+npm run update -- "What changed, one line"         # channel "production"
+```
+
+An update only reaches APKs with the same native fingerprint (`runtimeVersion`
+policy `fingerprint`). Anything native needs a new APK instead: Kotlin in
+`modules/`, permissions or plugins in `app.config.js`, or a new native library.
+If in doubt, `npx expo-updates fingerprint:generate --platform android` shows the
+fingerprint; when it differs from the published APK's, build a new one.
+
+A new APK, for native changes:
 
 ```sh
 cd mobile

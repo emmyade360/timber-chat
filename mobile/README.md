@@ -77,6 +77,17 @@ npx eas-cli build -p android --profile apk
 The `apk` profile points the app at `https://timber-chat.onrender.com`. For a local
 backend, set `EXPO_PUBLIC_API_URL` in `.env` (see `.env.example`).
 
+## Ship a change without a build (EAS Update)
+
+```sh
+npm run update -- "What changed, one line"
+```
+
+JS-only changes go to every installed APK with the same native fingerprint, in the
+background; they take effect on the next launch. Native changes (`modules/`,
+permissions, plugins, new native libraries) change the fingerprint and need a new
+APK. See DEPLOYMENT.md.
+
 ## Tests
 
 With a backend running against a throwaway prefix

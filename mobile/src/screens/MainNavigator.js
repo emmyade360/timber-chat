@@ -27,6 +27,8 @@ export default function MainNavigator() {
   const { services } = useApp();
   const [stack, setStack] = useState([{ name: "tabs" }]);
   const [tab, setTab] = useState("chats");
+  // The id of the call tucked into the floating mini window, if any.
+  const [minimizedId, setMinimizedId] = useState(null);
   const insets = useSafeAreaInsets();
   useClientEvents(["requests"]);
   const requestCount = services?.client.requests.received.length || 0;
@@ -54,7 +56,12 @@ export default function MainNavigator() {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (services?.calls.current) return true; // use the call screen's buttons
+      const current = services?.calls.current;
+      if (current && current.id !== minimizedId) {
+        // Back tucks a live call away; a ringing call needs Accept or Decline.
+        if (current.state !== "ringing" || current.direction === "outgoing") setMinimizedId(current.id);
+        return true;
+      }
       if (stack.length > 1) {
         pop();
         return true;
@@ -66,7 +73,7 @@ export default function MainNavigator() {
       return false;
     });
     return () => sub.remove();
-  }, [tab, services, stack.length]);
+  }, [tab, services, stack.length, minimizedId]);
 
   // Reconnect without covering cached chats or making a separate health request.
   useEffect(() => {
@@ -97,45 +104,27 @@ export default function MainNavigator() {
   const call = useCall();
   const startCall = (conversationId, media) => services.calls.start(conversationId, media).catch(() => {});
   const top = stack[stack.length - 1];
-  const callLayer = call ? <CallScreen call={call} /> : null;
+  // Rendered once, above every screen, so it survives navigation while minimised.
+  // A new call always opens full screen.
+  const callLayer = call ? (
+    <CallScreen call={call} minimized={call.id === minimizedId} onMinimize={() => setMinimizedId(call.id)} onExpand={() => setMinimizedId(null)} />
+  ) : null;
+  let screen = null;
   if (top.name === "chat") {
-    return (
-      <View style={{ flex: 1 }}>
-        <MotionView><ChatScreen conversationId={top.conversationId} onBack={pop} onCall={(media) => startCall(top.conversationId, media)} /></MotionView>
-        {callLayer}
-      </View>
-    );
+    screen = <MotionView key={`chat-${top.conversationId}`}><ChatScreen conversationId={top.conversationId} onBack={pop} onCall={(media) => startCall(top.conversationId, media)} /></MotionView>;
   }
-  if (top.name === "phrase") {
-    return (
-      <View style={{ flex: 1 }}>
-        <MotionView><PhraseScreen onBack={pop} /></MotionView>
-        {callLayer}
-      </View>
-    );
-  }
-  if (top.name === "people") {
-    return (
-      <View style={{ flex: 1 }}>
-        <MotionView><PeopleScreen onOpen={openChat} onBack={pop} /></MotionView>
-        {callLayer}
-      </View>
-    );
-  }
+  if (top.name === "phrase") screen = <MotionView key="phrase"><PhraseScreen onBack={pop} /></MotionView>;
+  if (top.name === "people") screen = <MotionView key="people"><PeopleScreen onOpen={openChat} onBack={pop} /></MotionView>;
   if (top.name === "page") {
-    return (
-      <View style={{ flex: 1 }}>
-        <MotionView key={top.page}>
-          <SettingsPage page={top.page} onBack={pop} onPhrase={() => push({ name: "phrase" })}
-            onExplore={() => { setStack([{ name: "tabs" }]); setTab("explore"); }} />
-        </MotionView>
-        {callLayer}
-      </View>
+    screen = (
+      <MotionView key={`page-${top.page}`}>
+        <SettingsPage page={top.page} onBack={pop} onPhrase={() => push({ name: "phrase" })}
+          onExplore={() => { setStack([{ name: "tabs" }]); setTab("explore"); }} />
+      </MotionView>
     );
   }
-
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.ground }}>
+  const tabs = screen ? null : (
+    <View key="tabs" style={{ flex: 1 }}>
       <MotionView key={tab}>
         {tab === "chats" ? <ChatsScreen onOpen={openChat} onFindPeople={openPeople} requestCount={requestCount} /> : null}
         {tab === "explore" ? <ExploreScreen /> : null}
@@ -157,6 +146,14 @@ export default function MainNavigator() {
           );
         })}
       </View>
+    </View>
+  );
+
+  // Always [content, call]: the call keeps its place, so it isn't remounted (and
+  // its state kept) when you move between tabs and chats while it's minimised.
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      {screen || tabs}
       {callLayer}
     </View>
   );
