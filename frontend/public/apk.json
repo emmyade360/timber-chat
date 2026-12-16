@@ -1,7 +1,7 @@
 {
-  "version": "1.0.2",
-  "size": 43635339,
-  "sha256": "f2f4e5e7cc60ff79568d103475ca4d42cb8f2c2af6becf176b54672f73a66856",
-  "published": "2026-12-16T17:17:49.352Z",
-  "notes": "reply from notifications, Explore nearby, a new Profile and call screen."
+  "version": "1.0.3",
+  "size": 43888786,
+  "sha256": "f8af5e6c474726df746634fe2ade47aba3b9596eeb1005d03d62a27fba30d02f",
+  "published": "2026-12-16T19:08:23.306Z",
+  "notes": "minimise calls into a floating window, a cleaner call screen, and faster updates."
 }
