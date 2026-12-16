@@ -2,6 +2,19 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.3.0 — 2026-12-16
+
+### Features
+
+- **app:** sign straight in behind the tree loader, and help messages arrive when closed (a1fe0c6)
+- **app:** calmer UI with a status dot, structured Settings and lint checks (01ac1c6)
+
+### Performance
+
+- **backend:** cache usernames in memory so sign-in skips a Firestore read (9a9a7ac)
+
+Compared with [v2.2.1](../../compare/v2.2.1...v2.3.0).
+
 ## 2.2.1 — 2026-12-16
 
 ### Fixes
