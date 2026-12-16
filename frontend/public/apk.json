@@ -1,6 +1,7 @@
 {
-  "version": "1.0.1",
-  "size": 43452304,
-  "sha256": "7d70ce056bb8035563641f4e943cf1f83864d38baef6b74f05b92c7f7c173633",
-  "published": "2026-12-16T12:16:37.950Z"
+  "version": "1.0.2",
+  "size": 43635339,
+  "sha256": "f2f4e5e7cc60ff79568d103475ca4d42cb8f2c2af6becf176b54672f73a66856",
+  "published": "2026-12-16T17:17:49.352Z",
+  "notes": "reply from notifications, Explore nearby, a new Profile and call screen."
 }
