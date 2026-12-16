@@ -36,7 +36,7 @@ use crate::{
         calls::{self, PendingCall, SealedSignal},
         friends::{friends_of, peer_in_conversation},
     },
-    store::NewItem,
+    store::{InboxItem, NewItem},
 };
 
 const NONCE_BYTES: usize = 24;
@@ -142,7 +142,7 @@ struct ClientEvent {
 }
 
 #[derive(Deserialize)]
-struct SendMessageInput {
+pub struct SendMessageInput {
     conversation_id: String,
     envelope_version: i16,
     nonce: String,
@@ -152,12 +152,12 @@ struct SendMessageInput {
 }
 
 #[derive(Deserialize)]
-struct AckInput {
-    ids: Vec<String>,
+pub struct AckInput {
+    pub ids: Vec<String>,
 }
 
 #[derive(Deserialize)]
-struct ReadReceiptInput {
+pub struct ReadReceiptInput {
     conversation_id: String,
     message_ids: Vec<String>,
 }
@@ -401,29 +401,13 @@ async fn process_socket_event(state: &AppState, user: &AuthUser, raw_event: &str
     match event.kind.as_str() {
         "message.send" => send_message(state, user, deserialize_payload(event.payload)?).await.map(Some),
         "inbox.ack" => {
-            let input: AckInput = deserialize_payload(event.payload)?;
-            if input.ids.len() > MAX_ACK_BATCH {
-                return Err(ApiError::BadRequest("Too many acknowledgements in one batch.".into()));
-            }
-            state.store.ack(user.id, &input.ids).await?;
+            ack(state, user, deserialize_payload(event.payload)?).await?;
             Ok(None)
         }
         "inbox.sync" => Ok(Some(frame("inbox.items", json!({ "items": state.store.inbox(user.id).await? })))),
         "ping" => Ok(None),
         "receipt.read" => {
-            let input: ReadReceiptInput = deserialize_payload(event.payload)?;
-            if input.message_ids.is_empty() {
-                return Ok(None);
-            }
-            if input.message_ids.len() > MAX_RECEIPT_BATCH || input.message_ids.iter().any(|id| id.len() > 80) {
-                return Err(ApiError::BadRequest("Invalid read receipts.".into()));
-            }
-            let peer = peer_in_conversation(state, user.id, &input.conversation_id).await?;
-            let item = state
-                .store
-                .push_item(peer, user.id, &input.conversation_id, NewItem::Read { message_ids: input.message_ids })
-                .await?;
-            publish(state, EventTarget::User(peer), "inbox.items", json!({ "items": [item] }));
+            send_read_receipt(state, user, deserialize_payload(event.payload)?).await?;
             Ok(None)
         }
         "call.offer" => relay_call_offer(state, user, deserialize_payload(event.payload)?).await.map(|_| None),
@@ -461,6 +445,15 @@ fn validate_envelope(version: i16, nonce_b64: &str, ciphertext_b64: &str, max: u
 }
 
 async fn send_message(state: &AppState, user: &AuthUser, input: SendMessageInput) -> Result<Message, ApiError> {
+    let item = deliver_message(state, user, input).await?;
+    // One tick: the server holds it and will deliver it.
+    Ok(frame("message.sent", json!({ "client_id": item.client_id, "id": item.id, "sent_at": item.created_at })))
+}
+
+/// Queues a sealed message for its recipient, delivers it live or by push, and
+/// returns the stored item. Shared by the socket and the HTTP route (replies
+/// typed into a notification, while the app itself is closed).
+pub async fn deliver_message(state: &AppState, user: &AuthUser, input: SendMessageInput) -> Result<InboxItem, ApiError> {
     // Re-checked on every send, so removing a contact stops delivery at once.
     let peer = peer_in_conversation(state, user.id, &input.conversation_id).await?;
     validate_envelope(input.envelope_version, &input.nonce, &input.ciphertext, MAX_CIPHERTEXT_BYTES)?;
@@ -478,16 +471,39 @@ async fn send_message(state: &AppState, user: &AuthUser, input: SendMessageInput
                 envelope_version: i64::from(input.envelope_version),
                 nonce: input.nonce,
                 ciphertext: input.ciphertext,
-                client_id: input.client_id.clone(),
+                client_id: input.client_id,
             },
         )
         .await?;
 
     publish(state, EventTarget::User(peer), "inbox.items", json!({ "items": [item] }));
-    notify(state, peer, Push::Message { from_username: user.username.clone(), conversation_id: input.conversation_id.clone() }).await;
+    notify(state, peer, Push::Message { from_username: user.username.clone(), item: item.clone() }).await;
+    Ok(item)
+}
 
-    // One tick: the server holds it and will deliver it.
-    Ok(frame("message.sent", json!({ "client_id": input.client_id, "id": item.id, "sent_at": item.created_at })))
+/// Tells the sender their messages were read (two ticks), through their inbox.
+pub async fn send_read_receipt(state: &AppState, user: &AuthUser, input: ReadReceiptInput) -> Result<(), ApiError> {
+    if input.message_ids.is_empty() {
+        return Ok(());
+    }
+    if input.message_ids.len() > MAX_RECEIPT_BATCH || input.message_ids.iter().any(|id| id.len() > 80) {
+        return Err(ApiError::BadRequest("Invalid read receipts.".into()));
+    }
+    let peer = peer_in_conversation(state, user.id, &input.conversation_id).await?;
+    let item = state
+        .store
+        .push_item(peer, user.id, &input.conversation_id, NewItem::Read { message_ids: input.message_ids })
+        .await?;
+    publish(state, EventTarget::User(peer), "inbox.items", json!({ "items": [item] }));
+    Ok(())
+}
+
+/// Deletes collected inbox items.
+pub async fn ack(state: &AppState, user: &AuthUser, input: AckInput) -> Result<usize, ApiError> {
+    if input.ids.len() > MAX_ACK_BATCH {
+        return Err(ApiError::BadRequest("Too many acknowledgements in one batch.".into()));
+    }
+    state.store.ack(user.id, &input.ids).await
 }
 
 fn sealed(input: SealedSignalInput) -> Result<SealedSignal, ApiError> {

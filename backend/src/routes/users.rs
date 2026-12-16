@@ -22,12 +22,45 @@ pub struct Me {
     id: Uuid,
     username: String,
     hide_last_seen: bool,
+    bio: String,
+    /// Shown in Explore right now.
+    explore: bool,
     created_at: DateTime<Utc>,
 }
 
 pub async fn get_me(State(state): State<AppState>, Extension(user): Extension<AuthUser>) -> Result<Json<Me>, ApiError> {
-    let me = state.store.user(user.id).await?.ok_or(ApiError::Unauthorized)?;
-    Ok(Json(Me { id: me.id, username: me.username, hide_last_seen: me.hide_last_seen, created_at: me.created_at }))
+    let (me, spot) = tokio::try_join!(state.store.user(user.id), state.store.spot(user.id))?;
+    let me = me.ok_or(ApiError::Unauthorized)?;
+    Ok(Json(Me {
+        id: me.id,
+        username: me.username,
+        hide_last_seen: me.hide_last_seen,
+        bio: me.bio,
+        explore: spot.is_some(),
+        created_at: me.created_at,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct ProfileInput {
+    bio: String,
+}
+
+/// The short line shown under the username, in Explore and on the profile.
+pub async fn update_profile(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Json(input): Json<ProfileInput>,
+) -> Result<Json<Value>, ApiError> {
+    if input.bio.chars().count() > 1000 {
+        return Err(ApiError::BadRequest("That bio is too long.".into()));
+    }
+    if !state.limits.allow("profile", user.id, 20, std::time::Duration::from_secs(60 * 60)).await {
+        return Err(ApiError::TooManyRequests("Too many profile changes. Try again later.".into()));
+    }
+    let bio = crate::routes::explore::clean_bio(&input.bio);
+    state.store.set_bio(user.id, &bio).await?;
+    Ok(Json(json!({ "success": true, "bio": bio })))
 }
 
 #[derive(Deserialize)]

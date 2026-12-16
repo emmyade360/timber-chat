@@ -1,8 +1,9 @@
 //! Push notifications through Firebase Cloud Messaging (HTTP v1).
 //!
-//! Message pushes never contain message text: the server cannot read it. They say
-//! who wrote, which the server already knows. Calls are data-only, so the app's
-//! native ringer can show a full-screen incoming-call screen instead of a banner.
+//! Every push is data-only, so the app draws it. A message push carries the sealed
+//! message itself (when it fits), which the phone opens with its own key and shows
+//! with a Reply box: the server still never sees the text, and the phone needs no
+//! extra download. Calls ring through the app's native full-screen ringer.
 
 use std::time::Duration;
 
@@ -11,12 +12,15 @@ use reqwest::Client;
 use serde_json::{Value, json};
 use tracing::warn;
 
-use crate::google::GoogleAuth;
+use crate::{google::GoogleAuth, store::InboxItem};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+/// FCM allows 4 KB of data. A longer sealed message is left out and the phone
+/// fetches it from its inbox instead.
+const MAX_SEALED_IN_PUSH: usize = 3000;
 
 pub enum Push {
-    Message { from_username: String, conversation_id: String },
+    Message { from_username: String, item: InboxItem },
     FriendRequest { from_username: String },
     FriendAccepted { by_username: String },
     Call { call_id: String, conversation_id: String, caller: String, media: String },
@@ -26,27 +30,37 @@ pub enum Push {
 impl Push {
     fn message_for(&self, token: &str) -> Value {
         match self {
-            Self::Message { from_username, conversation_id } => json!({
-                "token": token,
-                "notification": { "title": "TimbaChat", "body": format!("New message from {from_username}") },
-                "data": { "type": "message", "conversation_id": conversation_id },
-                "android": {
-                    "priority": "HIGH",
-                    // One notification per chat, replaced rather than stacked.
-                    "notification": { "channel_id": "messages", "tag": format!("chat-{conversation_id}") },
-                },
-            }),
+            Self::Message { from_username, item } => {
+                let mut data = json!({
+                    "type": "message",
+                    "conversation_id": item.conversation_id,
+                    "sender": from_username,
+                    "id": item.id,
+                    "from": item.from.to_string(),
+                    "created_at": item.created_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                });
+                if let (Some(version), Some(nonce), Some(ciphertext)) = (item.envelope_version, &item.nonce, &item.ciphertext)
+                    && nonce.len() + ciphertext.len() <= MAX_SEALED_IN_PUSH
+                {
+                    data["envelope_version"] = json!(version.to_string());
+                    data["nonce"] = json!(nonce);
+                    data["ciphertext"] = json!(ciphertext);
+                    if let Some(client_id) = &item.client_id {
+                        data["client_id"] = json!(client_id);
+                    }
+                }
+                json!({ "token": token, "data": data, "android": { "priority": "HIGH" } })
+            }
+            // Drawn by the app too, so its notification settings apply with the app closed.
             Self::FriendRequest { from_username } => json!({
                 "token": token,
-                "notification": { "title": "TimbaChat", "body": format!("{from_username} wants to connect") },
-                "data": { "type": "friend-request" },
-                "android": { "priority": "HIGH", "notification": { "channel_id": "requests", "tag": "friend-requests" } },
+                "data": { "type": "friend-request", "sender": from_username },
+                "android": { "priority": "HIGH" },
             }),
             Self::FriendAccepted { by_username } => json!({
                 "token": token,
-                "notification": { "title": "TimbaChat", "body": format!("{by_username} accepted your request") },
-                "data": { "type": "friend-accepted" },
-                "android": { "priority": "HIGH", "notification": { "channel_id": "requests" } },
+                "data": { "type": "friend-accepted", "sender": by_username },
+                "android": { "priority": "HIGH" },
             }),
             Self::Call { call_id, conversation_id, caller, media } => json!({
                 "token": token,
@@ -143,13 +157,47 @@ impl Fcm {
 mod tests {
     use super::*;
 
+    fn item(ciphertext: &str) -> InboxItem {
+        InboxItem {
+            id: "me_1".into(),
+            kind: "message".into(),
+            from: uuid::Uuid::nil(),
+            conversation_id: "c1".into(),
+            created_at: chrono::Utc::now(),
+            envelope_version: Some(2),
+            nonce: Some("n".repeat(32)),
+            ciphertext: Some(ciphertext.into()),
+            client_id: Some("k".into()),
+            message_ids: Vec::new(),
+        }
+    }
+
     #[test]
-    fn message_pushes_name_the_sender_but_never_carry_text() {
-        let push = Push::Message { from_username: "ada".into(), conversation_id: "c1".into() };
+    fn message_pushes_are_data_only_and_carry_the_sealed_message() {
+        let push = Push::Message { from_username: "ada".into(), item: item("sealed") };
         let message = push.message_for("t");
-        assert_eq!(message["notification"]["body"], "New message from ada");
-        assert_eq!(message["android"]["notification"]["tag"], "chat-c1");
-        assert_eq!(message["data"].as_object().unwrap().len(), 2);
+        assert!(message.get("notification").is_none());
+        assert_eq!(message["data"]["sender"], "ada");
+        assert_eq!(message["data"]["ciphertext"], "sealed");
+        assert_eq!(message["data"]["envelope_version"], "2");
+        // FCM data values must all be strings.
+        assert!(message["data"].as_object().unwrap().values().all(Value::is_string));
+    }
+
+    #[test]
+    fn contact_pushes_are_data_only_and_name_the_person() {
+        let message = Push::FriendRequest { from_username: "tobi".into() }.message_for("t");
+        assert!(message.get("notification").is_none());
+        assert_eq!(message["data"]["type"], "friend-request");
+        assert_eq!(message["data"]["sender"], "tobi");
+    }
+
+    #[test]
+    fn a_long_message_is_left_for_the_phone_to_fetch() {
+        let push = Push::Message { from_username: "ada".into(), item: item(&"x".repeat(MAX_SEALED_IN_PUSH)) };
+        let message = push.message_for("t");
+        assert!(message["data"].get("ciphertext").is_none());
+        assert_eq!(message["data"]["id"], "me_1");
     }
 
     #[test]

@@ -11,6 +11,7 @@
 //! | `friendships`     | `<low id>_<high id>`   | both ids and the conversation id                  |
 //! | `devices`         | hash of the push token | owner, push token                                 |
 //! | `inbox`           | `<recipient>_<item>`   | a sealed message or a read receipt, until acked   |
+//! | `explore`         | account id             | opted-in only: username, bio, a ~1 km rounded spot |
 
 use std::collections::HashMap;
 
@@ -31,6 +32,7 @@ pub const REQUESTS: &str = "friend_requests";
 pub const FRIENDSHIPS: &str = "friendships";
 pub const DEVICES: &str = "devices";
 pub const INBOX: &str = "inbox";
+pub const EXPLORE: &str = "explore";
 
 /// A sealed message waits at most this long for its recipient's phone.
 pub const INBOX_RETENTION_DAYS: i64 = 30;
@@ -47,6 +49,7 @@ pub struct User {
     pub created_at: DateTime<Utc>,
     pub last_seen: Option<DateTime<Utc>>,
     pub hide_last_seen: bool,
+    pub bio: String,
 }
 
 impl User {
@@ -60,6 +63,7 @@ impl User {
             created_at: doc.time("created_at").unwrap_or_else(Utc::now),
             last_seen: doc.time("last_seen"),
             hide_last_seen: doc.boolean("hide_last_seen").unwrap_or(false),
+            bio: doc.str("bio").unwrap_or_default(),
         })
     }
 }
@@ -177,6 +181,30 @@ impl InboxItem {
     }
 }
 
+/// Someone who turned Explore on, at their rounded spot.
+#[derive(Clone, Debug)]
+pub struct Spot {
+    pub user_id: Uuid,
+    pub username: String,
+    pub bio: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl Spot {
+    fn from_doc(doc: &Doc) -> Option<Self> {
+        Some(Self {
+            user_id: doc.id.parse().ok()?,
+            username: doc.str("username")?,
+            bio: doc.str("bio").unwrap_or_default(),
+            lat: doc.double("lat")?,
+            lon: doc.double("lon")?,
+            updated_at: doc.time("updated_at").unwrap_or_else(Utc::now),
+        })
+    }
+}
+
 /// What a new inbox item carries.
 pub enum NewItem {
     Message { envelope_version: i64, nonce: String, ciphertext: String, client_id: Option<String> },
@@ -248,6 +276,50 @@ impl Store {
         self.fs.update(USERS, &id.to_string(), fields![("hide_last_seen", value::boolean(hide))]).await.map(|_| ())
     }
 
+    pub async fn set_bio(&self, id: Uuid, bio: &str) -> Result<(), ApiError> {
+        self.fs.update(USERS, &id.to_string(), fields![("bio", value::string(bio))]).await?;
+        // Keep an Explore card in step; there may be none.
+        self.fs.update(EXPLORE, &id.to_string(), fields![("bio", value::string(bio))]).await?;
+        Ok(())
+    }
+
+    // --- explore ----------------------------------------------------------
+
+    /// Shows this account in Explore at `spot` (already rounded), indexed by
+    /// every grid cell the search may ask for.
+    pub async fn put_spot(&self, spot: &Spot, cells: &[(&'static str, String)]) -> Result<(), ApiError> {
+        let mut fields = fields![
+            ("username", value::string(&spot.username)),
+            ("bio", value::string(&spot.bio)),
+            ("lat", value::double(spot.lat)),
+            ("lon", value::double(spot.lon)),
+            ("updated_at", value::time(spot.updated_at)),
+        ];
+        for (name, cell) in cells {
+            fields.insert((*name).to_owned(), value::string(cell));
+        }
+        self.fs.set(EXPLORE, &spot.user_id.to_string(), fields).await
+    }
+
+    pub async fn spot(&self, id: Uuid) -> Result<Option<Spot>, ApiError> {
+        Ok(self.fs.get(EXPLORE, &id.to_string()).await?.as_ref().and_then(Spot::from_doc))
+    }
+
+    /// Spots in any of `cells` of the grid stored as `field`.
+    pub async fn spots_in(&self, field: &'static str, cells: &[String], limit: u32) -> Result<Vec<Spot>, ApiError> {
+        Ok(self
+            .fs
+            .query(EXPLORE, vec![Filter::is_in(field, value::strings(cells.iter().cloned()))], limit)
+            .await?
+            .iter()
+            .filter_map(Spot::from_doc)
+            .collect())
+    }
+
+    pub async fn remove_spot(&self, id: Uuid) -> Result<(), ApiError> {
+        self.fs.delete(EXPLORE, &id.to_string()).await
+    }
+
     /// Usernames that start with `prefix`, with their account ids.
     pub async fn search_usernames(&self, prefix: &str, limit: u32) -> Result<Vec<(String, Uuid)>, ApiError> {
         Ok(self
@@ -265,6 +337,7 @@ impl Store {
         let mut writes = vec![
             Write::Delete { collection: USERS, id: id.clone() },
             Write::Delete { collection: USERNAMES, id: user.username.clone() },
+            Write::Delete { collection: EXPLORE, id: id.clone() },
         ];
         let mut former_friends = Vec::new();
         for doc in self.fs.query(FRIENDSHIPS, vec![Filter::contains("members", value::string(&id))], QUERY_LIMIT).await? {
@@ -333,6 +406,17 @@ impl Store {
             .collect();
         requests.sort_by_key(|request| std::cmp::Reverse(request.created_at));
         Ok(requests)
+    }
+
+    /// Every request this account has received, whatever its status.
+    pub async fn received_requests(&self, user: Uuid) -> Result<Vec<FriendRequest>, ApiError> {
+        Ok(self
+            .fs
+            .query(REQUESTS, vec![Filter::eq("receiver_id", value::string(user.to_string()))], QUERY_LIMIT)
+            .await?
+            .iter()
+            .filter_map(FriendRequest::from_doc)
+            .collect())
     }
 
     /// Every request this account has sent, whatever its status.

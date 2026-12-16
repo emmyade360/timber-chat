@@ -31,6 +31,9 @@ pub mod value {
     pub fn boolean(flag: bool) -> Value {
         json!({ "booleanValue": flag })
     }
+    pub fn double(number: f64) -> Value {
+        json!({ "doubleValue": number })
+    }
     pub fn time(at: DateTime<Utc>) -> Value {
         json!({ "timestampValue": at.to_rfc3339_opts(SecondsFormat::Micros, true) })
     }
@@ -76,6 +79,11 @@ impl Doc {
     pub fn boolean(&self, name: &str) -> Option<bool> {
         self.fields.get(name)?.get("booleanValue")?.as_bool()
     }
+    /// A number, whether Firestore kept it as a double or an integer.
+    pub fn double(&self, name: &str) -> Option<f64> {
+        let field = self.fields.get(name)?;
+        field.get("doubleValue").and_then(Value::as_f64).or_else(|| field.get("integerValue")?.as_str()?.parse().ok())
+    }
     pub fn time(&self, name: &str) -> Option<DateTime<Utc>> {
         let raw = self.fields.get(name)?.get("timestampValue")?.as_str()?;
         DateTime::parse_from_rfc3339(raw).ok().map(|at| at.with_timezone(&Utc))
@@ -120,6 +128,10 @@ impl Filter {
     }
     pub fn contains(field: &'static str, value: Value) -> Self {
         Self { field, op: "ARRAY_CONTAINS", value }
+    }
+    /// The field equals one of `values` (an array value, at most 30 entries).
+    pub fn is_in(field: &'static str, values: Value) -> Self {
+        Self { field, op: "IN", value: values }
     }
 }
 

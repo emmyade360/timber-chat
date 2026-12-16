@@ -136,6 +136,12 @@ pub fn build_router(state: AppState) -> Router {
     let protected_api = Router::new()
         .route("/me", get(routes::users::get_me).delete(routes::users::delete_me))
         .route("/me/privacy", axum::routing::patch(routes::users::update_privacy))
+        .route("/me/profile", axum::routing::patch(routes::users::update_profile))
+        .route("/messages", post(routes::messages::send))
+        .route("/receipts/read", post(routes::messages::read))
+        .route("/inbox", get(routes::messages::inbox))
+        .route("/inbox/ack", post(routes::messages::ack))
+        .route("/explore", get(routes::explore::nearby).put(routes::explore::put_spot).delete(routes::explore::remove_spot))
         .route("/devices", post(routes::users::register_device).delete(routes::users::remove_device))
         .route("/users/search", get(routes::friends::search_users))
         .route("/users/{id}", get(routes::users::get_user))
@@ -162,7 +168,7 @@ pub fn build_router(state: AppState) -> Router {
         .layer(
             CorsLayer::new()
                 .allow_origin(cors_origins)
-                .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE, Method::OPTIONS])
+                .allow_methods([Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::DELETE, Method::OPTIONS])
                 .allow_headers([AUTHORIZATION, CONTENT_TYPE]),
         )
         .layer(middleware::map_response(security_headers))
