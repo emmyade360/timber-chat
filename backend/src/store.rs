@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, SubsecRound, Utc};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -464,7 +464,8 @@ impl Store {
 
     pub async fn push_item(&self, recipient: Uuid, from: Uuid, conversation_id: &str, item: NewItem) -> Result<InboxItem, ApiError> {
         let id = format!("{recipient}_{}", Uuid::new_v4());
-        let now = Utc::now();
+        // Milliseconds are plenty for ordering and keep every frame a little shorter.
+        let now = Utc::now().trunc_subsecs(3);
         let mut fields = fields![
             ("recipient_id", value::string(recipient.to_string())),
             ("from", value::string(from.to_string())),

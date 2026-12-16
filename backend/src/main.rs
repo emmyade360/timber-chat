@@ -33,7 +33,7 @@ use axum::{
 use reqwest::Client;
 use serde_json::{Value, json};
 use tokio::{signal, sync::{Mutex, broadcast}};
-use tower_http::{cors::CorsLayer, limit::RequestBodyLimitLayer, trace::TraceLayer};
+use tower_http::{compression::CompressionLayer, cors::CorsLayer, limit::RequestBodyLimitLayer, trace::TraceLayer};
 use tracing::{info, info_span, warn};
 use uuid::Uuid;
 
@@ -53,7 +53,7 @@ pub struct AppState {
     pub http: Client,
     pub auth: auth::SharedAuth,
     pub events: broadcast::Sender<ws::PublishedEvent>,
-    pub online_users: Arc<Mutex<HashMap<Uuid, usize>>>,
+    pub online_users: Arc<Mutex<HashMap<Uuid, ws::Presence>>>,
     pub allowed_origins: Arc<HashSet<String>>,
     pub limits: limits::RateLimiter,
     pub calls: Arc<Mutex<HashMap<Uuid, routes::calls::PendingCall>>>,
@@ -153,6 +153,8 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/auth", auth_api)
         .nest("/api", protected_api)
         .layer(DefaultBodyLimit::max(API_BODY_LIMIT_BYTES))
+        // Gzip JSON for phones that ask for it (Android's HTTP client always does).
+        .layer(CompressionLayer::new().gzip(true))
         .layer(
             CorsLayer::new()
                 .allow_origin(cors_origins)

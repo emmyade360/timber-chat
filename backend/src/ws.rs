@@ -48,6 +48,18 @@ const MAX_RECEIPT_BATCH: usize = 500;
 const MAX_ACK_BATCH: usize = 500;
 /// Proxies close sockets that stay silent; a ping keeps an idle chat connected.
 const PING_EVERY: Duration = Duration::from_secs(25);
+/// After the last socket closes, contacts are told "offline" only if the phone
+/// stays away this long. On a flapping mobile connection a quick reconnect then
+/// costs contacts nothing, and last seen isn't rewritten on every blip.
+const OFFLINE_GRACE: Duration = Duration::from_secs(8);
+
+/// Live sockets for one account, plus a counter that tells a pending "offline"
+/// whether the account came back (and maybe left again) in the meantime.
+#[derive(Default)]
+pub struct Presence {
+    sockets: usize,
+    generation: u64,
+}
 const WS_PROTOCOL: &str = "timber-v1";
 
 /// Who should receive an event.
@@ -82,14 +94,20 @@ pub fn publish(state: &AppState, target: EventTarget, kind: &str, payload: Value
     let _ = state.events.send(PublishedEvent { target, event: WireEvent { kind: kind.to_owned(), payload } });
 }
 
+/// What contacts see: online, including the short grace after a dropped socket.
 pub async fn is_online(state: &AppState, user: Uuid) -> bool {
     state.online_users.lock().await.contains_key(&user)
+}
+
+/// Whether events can reach this account right now over a socket.
+async fn has_socket(state: &AppState, user: Uuid) -> bool {
+    state.online_users.lock().await.get(&user).is_some_and(|presence| presence.sockets > 0)
 }
 
 /// Pushes to a closed phone. Skipped when the account has a live socket, since
 /// the socket already delivered the event.
 pub async fn notify(state: &AppState, user: Uuid, push: Push) {
-    if is_online(state, user).await {
+    if has_socket(state, user).await {
         return;
     }
     send_push(state, user, push);
@@ -212,8 +230,13 @@ pub async fn websocket_handler(State(state): State<AppState>, headers: HeaderMap
     if !offered.contains(&WS_PROTOCOL) {
         return Err(ApiError::Unauthorized);
     }
-    let ticket = offered.iter().find(|value| **value != WS_PROTOCOL && !value.is_empty()).ok_or(ApiError::Unauthorized)?;
-    let user = state.auth.consume_ticket(ticket).await?;
+    let credential = offered.iter().find(|value| **value != WS_PROTOCOL && !value.is_empty()).ok_or(ApiError::Unauthorized)?;
+    // A one-time ticket (the 1.0 app) or the session token itself, which saves a
+    // whole HTTPS request on every reconnect. Neither is echoed back.
+    let user = match state.auth.consume_ticket(credential).await {
+        Ok(user) => user,
+        Err(_) => state.auth.authenticate(credential).await?,
+    };
     Ok(websocket
         .max_frame_size(MAX_WS_FRAME_BYTES)
         .max_message_size(MAX_WS_MESSAGE_BYTES)
@@ -308,7 +331,13 @@ async fn handle_socket(socket: WebSocket, state: AppState, user: AuthUser) {
 }
 
 async fn finish_socket(state: &AppState, user_id: Uuid) {
-    if mark_user_disconnected(state, user_id).await {
+    let Some(generation) = mark_user_disconnected(state, user_id).await else { return };
+    let state = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(OFFLINE_GRACE).await;
+        if !confirm_offline(&state, user_id, generation).await {
+            return; // Came back in time: contacts never saw a blip.
+        }
         let now = Utc::now();
         if let Err(error) = state.store.set_last_seen(user_id, now).await {
             warn!(?error, %user_id, "Could not record last seen");
@@ -317,8 +346,8 @@ async fn finish_socket(state: &AppState, user_id: Uuid) {
             Ok(Some(user)) => user.hide_last_seen,
             _ => true,
         };
-        publish_presence(state, user_id, false, (!hidden).then_some(now)).await;
-    }
+        publish_presence(&state, user_id, false, (!hidden).then_some(now)).await;
+    });
 }
 
 /// Presence is private: only accepted contacts learn about it.
@@ -448,18 +477,11 @@ async fn send_message(state: &AppState, user: &AuthUser, input: SendMessageInput
         )
         .await?;
 
-    let mut live = json!({ "items": [item] });
-    live["username"] = json!(user.username);
-    publish(state, EventTarget::User(peer), "inbox.items", live);
+    publish(state, EventTarget::User(peer), "inbox.items", json!({ "items": [item] }));
     notify(state, peer, Push::Message { from_username: user.username.clone(), conversation_id: input.conversation_id.clone() }).await;
 
     // One tick: the server holds it and will deliver it.
-    Ok(frame("message.sent", json!({
-        "client_id": input.client_id,
-        "id": item.id,
-        "conversation_id": input.conversation_id,
-        "sent_at": item.created_at,
-    })))
+    Ok(frame("message.sent", json!({ "client_id": input.client_id, "id": item.id, "sent_at": item.created_at })))
 }
 
 fn sealed(input: SealedSignalInput) -> Result<SealedSignal, ApiError> {
@@ -548,26 +570,36 @@ async fn relay_call_end(state: &AppState, user: &AuthUser, input: CallEndInput) 
     Ok(())
 }
 
-/// Reference-counted so a second connection does not flip a user offline on the first close.
+/// Counts sockets per account. True only when the account wasn't showing as
+/// online at all, so a reconnect inside the grace period announces nothing.
 async fn mark_user_connected(state: &AppState, user_id: Uuid) -> bool {
     let mut users = state.online_users.lock().await;
-    let count = users.entry(user_id).or_insert(0);
-    *count += 1;
-    *count == 1
+    let newly_online = !users.contains_key(&user_id);
+    users.entry(user_id).or_default().sockets += 1;
+    newly_online
 }
 
-async fn mark_user_disconnected(state: &AppState, user_id: Uuid) -> bool {
+/// When the last socket closes, starts the grace period and returns its generation.
+async fn mark_user_disconnected(state: &AppState, user_id: Uuid) -> Option<u64> {
     let mut users = state.online_users.lock().await;
-    match users.get_mut(&user_id) {
-        Some(count) if *count > 1 => {
-            *count -= 1;
-            false
-        }
-        Some(_) => {
+    let presence = users.get_mut(&user_id)?;
+    presence.sockets = presence.sockets.saturating_sub(1);
+    if presence.sockets > 0 {
+        return None;
+    }
+    presence.generation += 1;
+    Some(presence.generation)
+}
+
+/// After the grace period: still no socket, and no newer disconnect pending?
+async fn confirm_offline(state: &AppState, user_id: Uuid, generation: u64) -> bool {
+    let mut users = state.online_users.lock().await;
+    match users.get(&user_id) {
+        Some(presence) if presence.sockets == 0 && presence.generation == generation => {
             users.remove(&user_id);
             true
         }
-        None => false,
+        _ => false,
     }
 }
 

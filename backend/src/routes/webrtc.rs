@@ -111,6 +111,38 @@ fn parse_cloudflare(body: &Value) -> Vec<IceServer> {
         .collect()
 }
 
+/// Cloudflare offers six relay addresses. Each one a phone tries costs setup time
+/// and data, and three cover every network: UDP 3478 (fastest), plain TCP 80 (UDP
+/// blocked) and TLS 443 (strict firewalls). One STUN address is enough.
+fn trim_relays(servers: Vec<IceServer>) -> Vec<IceServer> {
+    let keep = |url: &str| {
+        (url.starts_with("turn:") && url.contains(":3478?transport=udp"))
+            || (url.starts_with("turn:") && url.contains(":80?transport=tcp"))
+            || (url.starts_with("turns:") && url.contains(":443?transport=tcp"))
+    };
+    let mut stun_kept = false;
+    let trimmed: Vec<IceServer> = servers
+        .iter()
+        .filter_map(|server| {
+            let urls: Vec<String> = server
+                .urls
+                .iter()
+                .filter(|url| {
+                    if url.starts_with("stun:") {
+                        !std::mem::replace(&mut stun_kept, true)
+                    } else {
+                        keep(url)
+                    }
+                })
+                .cloned()
+                .collect();
+            (!urls.is_empty()).then(|| IceServer { urls, username: server.username.clone(), credential: server.credential.clone() })
+        })
+        .collect();
+    // If Cloudflare ever changes its addresses, offer everything rather than nothing.
+    if trimmed.iter().any(|server| server.username.is_some()) { trimmed } else { servers }
+}
+
 fn valid_key_id(key_id: &str) -> bool {
     !key_id.is_empty() && key_id.len() <= 64 && key_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
@@ -134,7 +166,7 @@ async fn cloudflare_turn(state: &AppState) -> Option<(Vec<IceServer>, DateTime<U
         .await;
     match response {
         Ok(response) if response.status().is_success() => {
-            let servers = parse_cloudflare(&response.json::<Value>().await.unwrap_or(Value::Null));
+            let servers = trim_relays(parse_cloudflare(&response.json::<Value>().await.unwrap_or(Value::Null)));
             if servers.is_empty() {
                 warn!("Cloudflare TURN returned no usable servers");
                 return None;
@@ -224,6 +256,27 @@ mod tests {
         let single = json!({ "iceServers": { "urls": "turn:turn.cloudflare.com:3478", "username": "u", "credential": "c" } });
         assert_eq!(parse_cloudflare(&single)[0].urls, vec!["turn:turn.cloudflare.com:3478".to_string()]);
         assert!(parse_cloudflare(&json!({ "error": "nope" })).is_empty());
+    }
+
+    #[test]
+    fn keeps_three_relays_and_one_stun() {
+        let answer = json!({ "iceServers": [
+            { "urls": ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
+            { "urls": [
+                "turn:turn.cloudflare.com:3478?transport=udp", "turn:turn.cloudflare.com:3478?transport=tcp",
+                "turns:turn.cloudflare.com:5349?transport=tcp", "turn:turn.cloudflare.com:443?transport=udp",
+                "turn:turn.cloudflare.com:80?transport=tcp", "turns:turn.cloudflare.com:443?transport=tcp",
+            ], "username": "u", "credential": "c" },
+        ] });
+        let servers = trim_relays(parse_cloudflare(&answer));
+        assert_eq!(servers[0].urls, vec!["stun:stun.cloudflare.com:3478".to_string()]);
+        assert_eq!(servers[1].urls, vec![
+            "turn:turn.cloudflare.com:3478?transport=udp".to_string(),
+            "turn:turn.cloudflare.com:80?transport=tcp".to_string(),
+            "turns:turn.cloudflare.com:443?transport=tcp".to_string(),
+        ]);
+        let unknown = json!({ "iceServers": [{ "urls": ["turn:new.example:9999"], "username": "u", "credential": "c" }] });
+        assert_eq!(trim_relays(parse_cloudflare(&unknown))[0].urls.len(), 1, "unknown layouts are kept whole");
     }
 
     #[test]
