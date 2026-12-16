@@ -58,6 +58,9 @@ pub struct AppState {
     pub limits: limits::RateLimiter,
     pub calls: Arc<Mutex<HashMap<Uuid, routes::calls::PendingCall>>>,
     pub friends_cache: Arc<Mutex<FriendsCache>>,
+    /// Account id -> username, for sign-in. Usernames never change and every
+    /// account change goes through this one process, so it is safe to keep.
+    pub usernames: Arc<Mutex<HashMap<Uuid, String>>>,
 }
 
 /// Browser origins allowed to call the API (optional: the phone app needs none).
@@ -118,6 +121,7 @@ pub fn build_state(store: store::Store, fcm: fcm::Fcm, http: Client, allowed_ori
         limits: limits::RateLimiter::default(),
         calls: Arc::new(Mutex::new(HashMap::new())),
         friends_cache: Arc::new(Mutex::new(HashMap::new())),
+        usernames: Arc::new(Mutex::new(HashMap::new())),
     }
 }
 

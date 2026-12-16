@@ -213,6 +213,32 @@ async fn verify_challenge(state: &AppState, identity_pk: &[u8; 32], signature_b6
     Ok(())
 }
 
+const MAX_CACHED_USERNAMES: usize = 50_000;
+
+/// The username for an account id, from memory when possible: saves a Firestore
+/// round trip on each sign-in. Unknown ids are not cached (they may register next).
+async fn username_of(state: &AppState, id: Uuid) -> Result<Option<String>, ApiError> {
+    if let Some(name) = state.usernames.lock().await.get(&id) {
+        return Ok(Some(name.clone()));
+    }
+    let Some(user) = state.store.user(id).await? else { return Ok(None) };
+    remember_username(state, id, &user.username).await;
+    Ok(Some(user.username))
+}
+
+async fn remember_username(state: &AppState, id: Uuid, username: &str) {
+    let mut names = state.usernames.lock().await;
+    if names.len() >= MAX_CACHED_USERNAMES {
+        names.clear();
+    }
+    names.insert(id, username.to_owned());
+}
+
+/// Forget a deleted account, so its key can register again.
+pub async fn forget_username(state: &AppState, id: Uuid) {
+    state.usernames.lock().await.remove(&id);
+}
+
 /// Public keys are public, so verification is limited per key and globally.
 async fn allow_auth_attempt(state: &AppState, identity_pk: &[u8; 32]) -> Result<(), ApiError> {
     if !state.limits.allow("auth-verify-global", "all", GLOBAL_AUTH_ATTEMPTS_PER_MINUTE, StdDuration::from_secs(60)).await
@@ -309,7 +335,7 @@ pub async fn challenge(State(state): State<AppState>, Json(input): Json<Challeng
         }
     };
 
-    let registered = state.store.user(user_id_for_public_key(&identity_pk)).await?.is_some();
+    let registered = username_of(&state, user_id_for_public_key(&identity_pk)).await?.is_some();
     Ok(Json(ChallengeResponse { nonce: BASE64.encode(&nonce), expires_at, registered }))
 }
 
@@ -355,7 +381,7 @@ pub async fn register(State(state): State<AppState>, Json(input): Json<RegisterI
         hide_last_seen: false,
     };
     match state.store.register(&user).await? {
-        Registration::Created => {}
+        Registration::Created => remember_username(&state, user_id, &username).await,
         Registration::UsernameTaken => return Err(ApiError::Conflict("That username is already taken.".into())),
         Registration::AccountExists(existing) => {
             return Err(ApiError::Conflict(format!("This recovery phrase already has an account (@{existing}). Sign in instead.")));
@@ -381,14 +407,12 @@ pub async fn login(State(state): State<AppState>, Json(input): Json<LoginInput>)
     if !state.limits.allow("login", user_id, 10, StdDuration::from_secs(60)).await {
         return Err(ApiError::TooManyRequests("Too many sign-in attempts. Try again shortly.".into()));
     }
-    let user = state
-        .store
-        .user(user_id)
+    let username = username_of(&state, user_id)
         .await?
         .ok_or_else(|| ApiError::NotFound("No account for this recovery phrase. Create one first.".into()))?;
 
-    let (token, expires_at) = state.auth.issue_session(AuthUser { id: user_id, username: user.username.clone() }).await;
-    Ok(Json(SessionResponse { token, expires_at, user_id, username: user.username }))
+    let (token, expires_at) = state.auth.issue_session(AuthUser { id: user_id, username: username.clone() }).await;
+    Ok(Json(SessionResponse { token, expires_at, user_id, username }))
 }
 
 pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<serde_json::Value>, ApiError> {

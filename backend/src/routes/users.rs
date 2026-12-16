@@ -49,6 +49,7 @@ pub async fn update_privacy(
 pub async fn delete_me(State(state): State<AppState>, Extension(user): Extension<AuthUser>) -> Result<Json<Value>, ApiError> {
     let me = state.store.user(user.id).await?.ok_or(ApiError::Unauthorized)?;
     let former_friends = state.store.delete_account(&me).await?;
+    crate::auth::forget_username(&state, user.id).await;
     state.auth.revoke_user(user.id).await;
     let mut touched = former_friends.clone();
     touched.push(user.id);
