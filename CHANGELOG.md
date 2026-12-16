@@ -2,6 +2,14 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.2.1 — 2026-12-16
+
+### Fixes
+
+- **backend:** accept the relay's own origin on the socket (ad3c1d6)
+
+Compared with [v2.2.0](../../compare/v2.2.0...v2.2.1).
+
 ## 2.2.0 — 2026-12-16
 
 ### Features
