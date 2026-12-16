@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useApp, useClientEvents } from "../app/AppContext";
-import { Avatar, Button, Card, Screen, SectionLabel, T } from "../ui/components";
+import { Avatar, Button, Card, IconButton, Screen, SectionLabel, T } from "../ui/components";
 import Icon from "../ui/Icon";
 import { colors, fonts, lastSeenText } from "../ui/theme";
 
@@ -19,7 +19,7 @@ function Person({ name, subtitle, right, onPress, onLongPress, first }) {
   );
 }
 
-export default function PeopleScreen({ onOpen }) {
+export default function PeopleScreen({ onOpen, onBack }) {
   const { services } = useApp();
   useClientEvents(["contacts", "requests"]);
   const client = services?.client;
@@ -98,7 +98,10 @@ export default function PeopleScreen({ onOpen }) {
   return (
     <Screen edges={["top"]}>
       <View style={styles.top}>
-        <T weight="heavy" style={styles.title} accessibilityRole="header">People</T>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginLeft: onBack ? -12 : 0 }}>
+          {onBack ? <IconButton name="back" label="Back" onPress={onBack} /> : null}
+          <T weight="heavy" style={styles.title} accessibilityRole="header">People</T>
+        </View>
         <View style={styles.search}>
           <Icon name="search" size={18} color={colors.muted} />
           <TextInput value={query} onChangeText={changeQuery} placeholder="Find by username" placeholderTextColor={colors.muted}

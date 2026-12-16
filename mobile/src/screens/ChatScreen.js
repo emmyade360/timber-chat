@@ -5,6 +5,7 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useApp, useClientEvents } from "../app/AppContext";
 import { MAX_MESSAGE_CHARS } from "../core/chat.js";
+import { incomingCall } from "../../modules/incoming-call";
 import { setOpenConversation } from "../services/push";
 import { Avatar, ConnectionDot, IconButton, T } from "../ui/components";
 import Icon, { Ticks } from "../ui/Icon";
@@ -47,7 +48,11 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
   // Reading happens while this chat is on screen and the app is in front.
   useEffect(() => {
     setOpenConversation(conversationId);
-    const read = () => { if (AppState.currentState === "active") services?.client.markRead(conversationId); };
+    const read = () => {
+      if (AppState.currentState !== "active") return;
+      services?.client.markRead(conversationId);
+      incomingCall.cancelMessageNotification(conversationId);
+    };
     read();
     const sub = AppState.addEventListener("change", read);
     return () => {

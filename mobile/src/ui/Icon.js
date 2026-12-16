@@ -1,4 +1,5 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg";
+import { shownStatus } from "../services/prefs";
 
 // Stroke icons on a 24-unit grid, matching the design mockups.
 const shapes = {
@@ -22,6 +23,22 @@ const shapes = {
   micOff: [["p", "M3 3l18 18M9 9v2a3 3 0 0 0 5.1 2.1M15 10V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.6 5.3M19 11a7 7 0 0 1-.6 2.9M12 18v3"]],
   speaker: [["p", "M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"]],
   flip: [["p", "M4 7h11l-3-3M20 17H9l3 3"]],
+  compass: [["c", 12, 12, 9], ["p", "M15.5 8.5l-2 5-5 2 2-5z"]],
+  user: [["c", 12, 8, 4], ["p", "M4 21a8 8 0 0 1 16 0"]],
+  userPlus: [["c", 10, 8, 4], ["p", "M3 21a7 7 0 0 1 14 0M19 8v6M16 11h6"]],
+  bell: [["p", "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"]],
+  shield: [["p", "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"]],
+  battery: [["r", 3, 7, 16, 10], ["p", "M21 11v2M7 10v4M11 10v4"]],
+  power: [["p", "M12 3v8M7 6a7 7 0 1 0 10 0"]],
+  pin: [["p", "M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"], ["c", 12, 9, 2.5]],
+  camera: [["r", 3, 7, 18, 13], ["p", "M8 7l2-3h4l2 3"], ["c", 12, 13.5, 3.5]],
+  eye: [["p", "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"], ["c", 12, 12, 3]],
+  receipts: [["p", "M2 12.5l4 4L14 8M10 16.5L19 8"]],
+  edit: [["p", "M4 20h4L19 9l-4-4L4 16zM13 7l4 4"]],
+  refresh: [["p", "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"]],
+  logout: [["p", "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"]],
+  trash: [["p", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"]],
+  ring: [["p", "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4M3 7a9 9 0 0 1 3-4M21 7a9 9 0 0 0-3-4"]],
   videoOff: [["p", "M3 3l18 18M16 10l5-3v10l-2.5-1.5M14 14v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1"]],
 };
 
@@ -38,7 +55,8 @@ export default function Icon({ name, size = 22, color = "#17171A", strokeWidth =
 }
 
 /** One tick = the server has it; two = they read it; a clock = still on this phone. */
-export function Ticks({ status, color, readColor }) {
+export function Ticks({ status: stored, color, readColor }) {
+  const status = shownStatus(stored);
   if (status === "sending") return <Icon name="clock" size={14} color={color} strokeWidth={2} />;
   const read = status === "read";
   return (

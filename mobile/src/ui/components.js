@@ -118,6 +118,47 @@ export function SectionLabel({ children }) {
   return <T weight="semibold" style={styles.section}>{children}</T>;
 }
 
+/** A small, single permission ask: icon, one line of why, Allow, and a close button. */
+export function PermissionCard({ icon, title, body, action = "Allow", onPress, onClose, style }) {
+  return (
+    <View style={[styles.permission, style]} accessibilityRole="summary">
+      <View style={styles.permissionIcon}><Icon name={icon} size={18} color={colors.accent} /></View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T weight="bold" style={{ fontSize: 14 }} numberOfLines={1}>{title}</T>
+        <T style={{ fontSize: 12, lineHeight: 16, color: colors.muted }} numberOfLines={2}>{body}</T>
+      </View>
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${action}: ${title}`}
+        style={({ pressed }) => [styles.permissionAction, pressed && { opacity: 0.85 }]}>
+        <T weight="bold" style={{ color: colors.onAccent, fontSize: 13 }}>{action}</T>
+      </Pressable>
+      {onClose ? (
+        <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Not now: ${title}`} style={styles.permissionClose}>
+          <Icon name="close" size={16} color={colors.muted} strokeWidth={2.2} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** A row in a settings card that opens its own page. */
+export function LinkRow({ icon, title, summary, onPress, first, danger, right }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={summary ? `${title}, ${summary}` : title}
+      style={({ pressed }) => [styles.link, !first && { borderTopWidth: 1, borderTopColor: colors.line }, pressed && { backgroundColor: colors.field }]}>
+      {icon ? (
+        <View style={[styles.linkIcon, danger && { backgroundColor: "#F8E3E1" }]}>
+          <Icon name={icon} size={19} color={danger ? colors.danger : colors.accent} />
+        </View>
+      ) : null}
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <T weight="semibold" style={{ fontSize: 15, color: danger ? colors.danger : colors.ink }}>{title}</T>
+        {summary ? <T style={{ fontSize: 13, color: colors.muted }} numberOfLines={1}>{summary}</T> : null}
+      </View>
+      {right ?? <Icon name="chevron" size={18} color={colors.faint} />}
+    </Pressable>
+  );
+}
+
 export function ConnectionDot({ status }) {
   return <View accessible accessibilityLabel={status === "online" ? "Connected" : "Connecting"} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
     <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: status === "online" ? colors.online : "#D39B16" }} />
@@ -137,5 +178,11 @@ const styles = StyleSheet.create({
   },
   card: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 16, paddingHorizontal: 18, paddingVertical: 18, minHeight: 72 },
+  permission: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10, paddingLeft: 12, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  permissionIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "center" },
+  permissionAction: { height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
+  permissionClose: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  link: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 14, minHeight: 64 },
+  linkIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "center" },
   section: { fontSize: 12, letterSpacing: 0.7, textTransform: "uppercase", color: colors.muted, paddingHorizontal: 6, marginBottom: 8 },
 });

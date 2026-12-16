@@ -22,6 +22,8 @@ def notificationsVersion = new groovy.json.JsonSlurper()
 
 dependencies {
   implementation 'androidx.core:core:1.17.0'
+  // HeadlessJsTaskService, for messages and replies handled while the app is closed.
+  compileOnly 'com.facebook.react:react-android'
   implementation 'com.google.firebase:firebase-messaging:25.0.1'
   def notificationsProject = findProject(':expo-notifications')
   if (notificationsProject != null) {

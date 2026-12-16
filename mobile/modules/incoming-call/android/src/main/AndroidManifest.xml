@@ -26,5 +26,15 @@
         <action android:name="com.google.firebase.MESSAGING_EVENT" />
       </intent-filter>
     </service>
+
+    <!-- Reply and Mark as read on chat notifications. -->
+    <receiver
+      android:name="expo.modules.incomingcall.MessageActionReceiver"
+      android:exported="false" />
+
+    <!-- Short background JS tasks: open a pushed message, send a notification reply. -->
+    <service
+      android:name="expo.modules.incomingcall.TimbaTaskService"
+      android:exported="false" />
   </application>
 </manifest>

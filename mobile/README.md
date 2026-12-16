@@ -24,6 +24,19 @@ video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat
   shows a full-screen call over the lock screen with the phone's ringtone and
   Answer/Decline, and stops when the caller hangs up. A call that opens the app
   skips the sign-in sequence and goes straight to the call.
+- **Notifications with the app closed**: message pushes are data-only and carry the
+  sealed message. `modules/incoming-call` shows "New message" at once, then a
+  background JS task (`src/services/background.js`, registered in `index.js`) opens
+  it with the phone's key and redraws the notification with the text, a Reply box
+  and Mark as read. A reply is stored first, then sent over HTTP; if that fails it
+  goes from the outbox on the next connection. Profile > Notifications turns
+  messages, message text, contact requests and call ringing on or off (kept
+  natively, so they apply with the app closed).
+- **Explore** (opt-in, 18+): approximate location only (`ACCESS_COARSE_LOCATION`;
+  precise and background location are blocked), rounded to ~1 km on the server.
+  Swipe right sends a contact request; swipe left hides someone for a week.
+- **Read receipts** can be turned off in Profile > Privacy; off means you neither
+  send nor see blue ticks.
 - **Sign-in** plays the night-to-dawn sequence (at least 12 seconds) while the app
   wakes the free server, retrying 9 times over about 90 seconds, then signs in by
   signing a one-time challenge with the key. If the server never wakes, it offers
@@ -38,12 +51,14 @@ video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat
 | `src/data/identityStore.js` | Recovery phrase and seed in the keystore |
 | `src/core/calls.js` | Call state, sealed signalling, waking for a pushed call, busy/no-answer/drop handling |
 | `src/core/callTuning.js` | Opus and video bitrate settings for weak mobile data |
-| `modules/incoming-call/` | Native full-screen ringer (Kotlin), takes call pushes ahead of Expo |
+| `modules/incoming-call/` | Native (Kotlin): full-screen ringer, chat notifications with Reply, background task service, notification switches; takes pushes ahead of Expo |
+| `src/services/background.js` | Background tasks: open a pushed message, send a notification reply, mark as read |
+| `src/services/permissions.js` | Every permission, its state and how to allow it (Profile > Permissions, small cards) |
 | `src/services/callAudio.js` | Ringtone, ringback, earpiece/speaker (react-native-incall-manager) |
 | `src/services/push.js` | Notification channels, FCM token registration, tap-to-open |
 | `src/app/AppContext.js` | Welcome / sign-in / main, sign-out and account deletion |
 | `src/ui/` | Daylight theme, icons, constellation-tree logo, reduced-motion-aware transitions and connection dots |
-| `src/screens/` | Welcome, Restore, Sign-in, Chats, Chat, People, Settings, Recovery phrase, Call |
+| `src/screens/` | Welcome, Restore, Sign-in; tabs Chats, Explore, Profile; Chat, People, Profile pages (Privacy, Notifications, Permissions, Security, Account), Recovery phrase, Call |
 
 ## One-time setup
 

@@ -1,23 +1,24 @@
 // Where the app is (welcome, sign-in, chats) and the services behind it.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
 import { RTCIceCandidate, RTCPeerConnection, RTCSessionDescription, mediaDevices } from "react-native-webrtc";
 import { incomingCall } from "../../modules/incoming-call";
 import { createApi } from "../core/api.js";
 import { createCallManager } from "../core/calls.js";
 import { createChatClient } from "../core/chat.js";
 import { createSession } from "../core/session.js";
-import { createSqliteRepo } from "../data/sqliteRepo.js";
+import { sharedRepo as repo } from "../data/sharedRepo.js";
 import { createKeys, loadAccount, markBackedUp, markRegistered, restoreKeys, wipeAccount } from "../data/identityStore.js";
+import { notifyConversation, setLiveServices } from "../services/background.js";
+import { clearMe } from "../services/me.js";
 import { unregisterDevice } from "../services/push.js";
+import { API_URL, WS_URL } from "./config.js";
 
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL || "https://timber-chat.onrender.com").replace(/\/$/, "");
-const WS_URL = API_URL.replace(/^http/, "ws") + "/ws";
+export { API_URL };
 
 const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
 
-let sharedRepo = null;
-const repo = () => (sharedRepo ||= createSqliteRepo());
 
 export function AppProvider({ children }) {
   const [phase, setPhase] = useState("loading"); // loading | welcome | restore | signin | main
@@ -37,7 +38,13 @@ export function AppProvider({ children }) {
       webrtc: { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, mediaDevices },
     });
     logCalls(calls, client, identity);
+    // Minimised but still connected: the socket gets the message, so show it here.
+    client.subscribe((type, conversations) => {
+      if (type !== "incoming" || AppState.currentState === "active") return;
+      conversations.forEach((conversation) => notifyConversation(repo(), conversation));
+    });
     services.current = { api, session, client, calls, repo: repo(), identity };
+    setLiveServices(services.current);
     setServices(services.current);
     return services.current;
   }, []);
@@ -111,6 +118,8 @@ export function AppProvider({ children }) {
     }
     repo().clear();
     await wipeAccount();
+    setLiveServices(null);
+    clearMe();
     services.current = null;
     setServices(null);
     setAccount(null);

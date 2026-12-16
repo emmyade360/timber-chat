@@ -1,0 +1,112 @@
+// Work done without the app on screen, in Android background tasks (registered in
+// index.js) or from the running app when it's minimised:
+// - a pushed message is opened with this phone's key and shown with its text,
+// - a reply typed into the notification is sealed and sent,
+// - Mark as read sends the read receipts.
+// The server only ever relays sealed messages; nothing here changes that.
+import { AppState } from "react-native";
+import { incomingCall } from "../../modules/incoming-call";
+import { API_URL, WS_URL } from "../app/config.js";
+import { createApi } from "../core/api.js";
+import { createChatClient } from "../core/chat.js";
+import { createSession } from "../core/session.js";
+import { loadAccount } from "../data/identityStore.js";
+import { sharedRepo } from "../data/sharedRepo.js";
+import { openConversation } from "./push.js";
+
+let live = null;
+let offline = null;
+
+/** The running app's services, so tasks reuse its socket and session. */
+export function setLiveServices(services) {
+  live = services;
+  if (services) offline = null;
+}
+
+async function services() {
+  if (live) return live;
+  if (offline) return offline;
+  const account = await loadAccount();
+  if (!account?.registered) return null;
+  const api = createApi({ baseUrl: API_URL, timeoutMs: 20000 });
+  const session = createSession({ api, identity: account.identity });
+  // Never started: no socket, just the same storage and sealing code.
+  const client = createChatClient({ session, identity: account.identity, repo: sharedRepo(), wsUrl: WS_URL });
+  offline = { session, client, repo: sharedRepo(), identity: account.identity };
+  return offline;
+}
+
+const lineFor = (message, preview) => ({
+  text: !preview ? "New message" : message.status === "undecryptable" ? "Message couldn't be opened" : message.body || "New message",
+  at: message.created_at,
+  mine: false,
+});
+
+/** Shows (or clears) a chat's notification from what's unread on this phone. */
+export function notifyConversation(repo, conversationId, { silent = false } = {}) {
+  if (conversationId === openConversation() && AppState.currentState === "active") return;
+  const settings = incomingCall.getNotifySettings();
+  if (!settings.messages) return;
+  const unread = repo.unread(conversationId, 8);
+  if (!unread.length) {
+    incomingCall.cancelMessageNotification(conversationId);
+    return;
+  }
+  const contact = repo.contactByConversation(conversationId);
+  incomingCall.showMessageNotification(conversationId, contact?.username || "TimbaChat", unread.map((m) => lineFor(m, settings.preview)), silent);
+}
+
+function pushedItem(data) {
+  if (!data.ciphertext || !data.nonce) return null;
+  return {
+    id: data.id,
+    kind: "message",
+    from: data.from,
+    conversation_id: data.conversation_id,
+    created_at: data.created_at,
+    envelope_version: Number(data.envelope_version),
+    nonce: data.nonce,
+    ciphertext: data.ciphertext,
+    client_id: data.client_id || null,
+  };
+}
+
+export const backgroundTasks = {
+  /** A message push. Usually opened straight from the push, with no download. */
+  async message(data) {
+    const s = await services();
+    if (!s || !data?.conversation_id) return;
+    const item = pushedItem(data);
+    const changed = item
+      ? await s.client.ingest([item], { ack: "none" })
+      : await s.client.ingest((await s.session.authed("/api/inbox")).items || [], { ack: "http" });
+    for (const conversation of new Set([...changed, data.conversation_id])) {
+      notifyConversation(s.repo, conversation, { silent: data.alerted === "1" && conversation === data.conversation_id });
+    }
+  },
+
+  /** Reply typed into a notification. It's stored first, so a failed send goes later. */
+  async reply({ conversationId, text }) {
+    const s = await services();
+    if (!s || !conversationId || !text) return;
+    s.client.sendText(conversationId, text);
+    s.client.markRead(conversationId);
+    try {
+      if (s.client.status !== "online") await s.client.flushOverHttp();
+      incomingCall.cancelMessageNotification(conversationId);
+    } catch {
+      const contact = s.repo.contactByConversation(conversationId);
+      incomingCall.showMessageNotification(conversationId, contact?.username || "TimbaChat", [
+        { text: `${text}\n(Not sent yet. It goes when TimbaChat connects.)`, at: Date.now(), mine: true },
+      ], true);
+    }
+  },
+
+  /** Mark as read on a notification. */
+  async read({ conversationId }) {
+    const s = await services();
+    if (!s || !conversationId) return;
+    s.client.markRead(conversationId);
+    if (s.client.status !== "online") await s.client.flushOverHttp().catch(() => {});
+  },
+};

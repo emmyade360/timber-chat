@@ -18,14 +18,39 @@ class IncomingCallModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("IncomingCall")
 
-    Events("onCallAction")
+    Events("onCallAction", "onOpenConversation")
 
     OnCreate {
       IncomingCallState.listener = { sendEvent("onCallAction", mapOf<String, Any?>()) }
+      OpenConversationState.listener = { sendEvent("onOpenConversation", mapOf<String, Any?>()) }
     }
 
     OnDestroy {
       IncomingCallState.listener = null
+      OpenConversationState.listener = null
+    }
+
+    /** A chat whose notification was tapped, once. */
+    Function("takeOpenConversation") {
+      OpenConversationState.take()
+    }
+
+    /** `lines`: JSON [{ text, at, mine }], oldest first. */
+    Function("showMessageNotification") { conversationId: String, title: String, lines: String, silent: Boolean ->
+      MessageNotifier.show(context, conversationId, title.take(60), MessageNotifier.parseLines(lines), silent)
+    }
+
+    /** { messages, preview, requests, calls }: what the person wants to be notified about. */
+    Function("getNotifySettings") {
+      NotifySettings.all(context)
+    }
+
+    Function("setNotifySetting") { key: String, on: Boolean ->
+      NotifySettings.set(context, key, on)
+    }
+
+    Function("cancelMessageNotification") { conversationId: String ->
+      MessageNotifier.cancel(context, conversationId)
     }
 
     Function("takePendingAction") {

@@ -5,15 +5,17 @@ import { AndroidImportance, AndroidNotificationVisibility } from "expo-notificat
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
-let openConversation = null;
-export const setOpenConversation = (id) => { openConversation = id; };
+let currentConversation = null;
+export const setOpenConversation = (id) => { currentConversation = id; };
+/** The chat on screen right now, if any. */
+export const openConversation = () => currentConversation;
 
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
     const data = notification.request.content.data || {};
     const remote = notification.request.trigger?.remoteMessage?.data || {};
     const conversation = data.conversation_id || remote.conversation_id;
-    const show = !(conversation && conversation === openConversation);
+    const show = !(conversation && conversation === currentConversation);
     return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
   },
 });

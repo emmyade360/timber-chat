@@ -10,6 +10,7 @@
 export function createMemoryRepo() {
   const contacts = new Map();
   const messages = new Map();
+  const values = new Map();
 
   const sortByTime = (list) => list.sort((a, b) => a.created_at - b.created_at);
 
@@ -121,9 +122,21 @@ export function createMemoryRepo() {
       }
     },
 
+    /** Messages from them not yet seen, oldest first (the newest `limit`), for a notification. */
+    unread(conversationId, limit = 8) {
+      return sortByTime([...messages.values()].filter((m) => m.conversation_id === conversationId && !m.mine && !m.seen)).slice(-limit);
+    },
+
+    /** Small settings that belong with the chats (e.g. people passed in Explore). */
+    getValue: (key) => values.get(key) ?? null,
+    setValue(key, value) {
+      values.set(key, value);
+    },
+
     clear() {
       contacts.clear();
       messages.clear();
+      values.clear();
     },
   };
 }

@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_conversation ON messages (conversation_id, created_at);
 CREATE INDEX IF NOT EXISTS messages_server ON messages (server_id);
+CREATE TABLE IF NOT EXISTS kv (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT
+);
 CREATE UNIQUE INDEX IF NOT EXISTS messages_incoming_once ON messages (sender_id, client_id) WHERE mine = 0 AND client_id IS NOT NULL;
 `;
 
@@ -138,8 +142,16 @@ export function createSqliteRepo(name = "timbachat.db") {
       db.runSync(`UPDATE messages SET receipt_sent = 1 WHERE id IN (${ids.map(() => "?").join(",")})`, ids);
     },
 
+    unread: (conversationId, limit = 8) =>
+      all("SELECT * FROM (SELECT * FROM messages WHERE conversation_id = ? AND mine = 0 AND seen = 0 ORDER BY created_at DESC LIMIT ?) ORDER BY created_at", conversationId, limit).map(messageRow),
+
+    getValue: (key) => db.getFirstSync("SELECT value FROM kv WHERE key = ?", [key])?.value ?? null,
+    setValue(key, value) {
+      db.runSync("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [key, value]);
+    },
+
     clear() {
-      db.execSync("DELETE FROM messages; DELETE FROM contacts;");
+      db.execSync("DELETE FROM messages; DELETE FROM contacts; DELETE FROM kv;");
     },
   };
 }

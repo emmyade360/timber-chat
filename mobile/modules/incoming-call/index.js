@@ -25,6 +25,15 @@ export const incomingCall = {
   isIgnoringBatteryOptimizations: safe(() => native.isIgnoringBatteryOptimizations(), true),
   requestIgnoreBatteryOptimizations: safe(() => native.requestIgnoreBatteryOptimizations(), undefined),
   openAutoStartSettings: safe(() => native.openAutoStartSettings(), false),
+  getNotifySettings: safe(() => native.getNotifySettings(), { messages: true, preview: true, requests: true, calls: true }),
+  setNotifySetting: safe((key, on) => native.setNotifySetting(key, !!on), undefined),
+  takeOpenConversation: safe(() => native.takeOpenConversation(), null),
+  showMessageNotification: safe((conversationId, title, lines, silent) => native.showMessageNotification(conversationId, title, JSON.stringify(lines), !!silent), undefined),
+  cancelMessageNotification: safe((conversationId) => native.cancelMessageNotification(conversationId), undefined),
+  addOpenConversationListener: (listener) => {
+    if (!native) return { remove() {} };
+    return native.addListener("onOpenConversation", listener);
+  },
   // Calls back with nothing: read the action with takePendingAction().
   addActionListener: (listener) => {
     if (!native) return { remove() {} };

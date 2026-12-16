@@ -22,6 +22,11 @@ class CallActivityListener : ReactActivityLifecycleListener {
   }
 
   private fun handle(activity: Activity, intent: Intent?) {
+    intent?.getStringExtra(MessageNotifier.EXTRA_CONVERSATION)?.take(64)?.ifBlank { null }?.let { conversationId ->
+      intent?.removeExtra(MessageNotifier.EXTRA_CONVERSATION)
+      OpenConversationState.post(conversationId)
+      return
+    }
     val action = IncomingCallNotifier.readAction(activity, intent) ?: return
     IncomingCallNotifier.setShowOverLockScreen(activity, true)
     // Answer and Decline stop the ringing at once; a plain tap keeps ringing until JS takes over.

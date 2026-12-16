@@ -8,7 +8,7 @@ export default {
     name: "TimbaChat",
     slug: "timbachat",
     owner: "adejorion",
-    version: "1.0.1",
+    version: "1.0.2",
     orientation: "portrait",
     icon: "./assets/icon.png",
     userInterfaceStyle: "light",
@@ -34,12 +34,17 @@ export default {
         "android.permission.USE_FULL_SCREEN_INTENT",
         // Lets the app show Android's "run in background?" dialog (Settings, chat list card).
         "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+        // Explore (opt-in): approximate location only, while the app is open.
+        "android.permission.ACCESS_COARSE_LOCATION",
       ],
       // Pulled in by libraries; TimbaChat needs none of them.
       blockedPermissions: [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
+        // Explore needs only a rough area, never a precise or background location.
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
       ],
     },
     extra: { eas: { projectId: EAS_PROJECT_ID } },
@@ -49,6 +54,7 @@ export default {
       "expo-font",
       ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#2449D8" }],
       "@config-plugins/react-native-webrtc",
+      ["expo-location", { isAndroidBackgroundLocationEnabled: false, isAndroidForegroundServiceEnabled: false }],
       ["expo-build-properties", {
         android: {
           // 64-bit ARM covers every Android phone from the last several years and keeps the APK small.

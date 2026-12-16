@@ -193,7 +193,7 @@ object IncomingCallNotifier {
   }
 
   @SuppressLint("DiscouragedApi")
-  private fun smallIcon(context: Context): Int {
+  internal fun smallIcon(context: Context): Int {
     val id = context.resources.getIdentifier("notification_icon", "drawable", context.packageName)
     return if (id != 0) id else context.applicationInfo.icon
   }

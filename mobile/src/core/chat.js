@@ -102,7 +102,13 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     return verified.length;
   }
 
-  async function processItems(items) {
+  /**
+   * Stores incoming items. `ack` says how to tell the server they're collected:
+   * over the socket (normal), over HTTP (no socket), or not at all (a message
+   * that came inside a push: the next connection collects and acks it, and
+   * storing it twice is harmless).
+   */
+  async function processItems(items, ack = "socket") {
     const acks = [];
     const changed = new Set();
     for (const item of items) {
@@ -152,9 +158,14 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
       acks.push(item.id);
     }
     // Stored first, acknowledged second: a crash in between just re-delivers.
-    for (let i = 0; i < acks.length; i += ACK_BATCH) send("inbox.ack", { ids: acks.slice(i, i + ACK_BATCH) });
+    for (let i = 0; i < acks.length; i += ACK_BATCH) {
+      const ids = acks.slice(i, i + ACK_BATCH);
+      if (ack === "socket") send("inbox.ack", { ids });
+      if (ack === "http") await session.authed("/api/inbox/ack", { method: "POST", body: { ids } }).catch(() => {});
+    }
     changed.forEach((conversation) => emit("messages", conversation));
     if (changed.size) emit("incoming", [...changed]);
+    return [...changed];
   }
 
   function handleFrame(frame) {
@@ -196,11 +207,20 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     return send("message.send", { conversation_id: message.conversation_id, client_id: message.client_id, ...envelope });
   }
 
+  /** Read receipts can be turned off on the phone (stored with the chats). */
+  const receiptsOn = () => repo.getValue?.("read_receipts") !== "off";
+
+  /** Sends receipts over the socket, or, with receipts off, just marks them done. */
+  function sendReceipts(only) {
+    for (const { conversation_id, ids } of repo.pendingReceipts()) {
+      if (only && conversation_id !== only) continue;
+      if (!receiptsOn() || send("receipt.read", { conversation_id, message_ids: ids })) repo.markReceiptsSent(ids);
+    }
+  }
+
   function flush() {
     repo.outbox().forEach(trySend);
-    for (const { conversation_id, ids } of repo.pendingReceipts()) {
-      if (send("receipt.read", { conversation_id, message_ids: ids })) repo.markReceiptsSent(ids);
-    }
+    sendReceipts();
   }
 
   async function connect() {
@@ -362,9 +382,7 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     /** The chat is on screen: mark it seen and tell the sender (two ticks on their side). */
     markRead(conversationId) {
       if (repo.markSeen(conversationId)) emit("messages", conversationId);
-      for (const { conversation_id, ids } of repo.pendingReceipts()) {
-        if (conversation_id === conversationId && send("receipt.read", { conversation_id, message_ids: ids })) repo.markReceiptsSent(ids);
-      }
+      sendReceipts(conversationId);
     },
 
     // Contacts
@@ -378,6 +396,32 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     async removeContact(userId) {
       await session.authed(`/api/friends/${userId}`, { method: "DELETE" });
       await refreshContacts().catch(() => {});
+    },
+
+    /** Stores items that arrived without the socket (a push, or GET /api/inbox). Returns the chats that changed. */
+    ingest(items, { ack = "http" } = {}) {
+      const run = queue.then(() => processItems(items, ack));
+      queue = run.catch(() => {});
+      return run;
+    },
+
+    /**
+     * Sends the outbox and read receipts over HTTP: used when there is no socket,
+     * such as a reply typed into a notification with the app closed.
+     */
+    async flushOverHttp() {
+      for (const message of repo.outbox()) {
+        const contact = repo.contactByConversation(message.conversation_id);
+        if (!contact) continue;
+        const envelope = seal({ key: keyFor(contact), conversationId: message.conversation_id, senderId: identity.userId, payload: payloads.text(message.body) });
+        const sent = await session.authed("/api/messages", { method: "POST", body: { conversation_id: message.conversation_id, client_id: message.client_id, ...envelope } });
+        const conversation = repo.markSent(message.client_id, sent.id, Date.parse(sent.sent_at));
+        if (conversation) emit("messages", conversation);
+      }
+      for (const { conversation_id, ids } of repo.pendingReceipts()) {
+        if (receiptsOn()) await session.authed("/api/receipts/read", { method: "POST", body: { conversation_id, message_ids: ids } });
+        repo.markReceiptsSent(ids);
+      }
     },
 
     /** A local-only entry such as a call log line ("Missed voice call"). */

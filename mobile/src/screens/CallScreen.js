@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppState, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Animated, AppState, Easing, Pressable, StyleSheet, View } from "react-native";
 import { RTCView } from "react-native-webrtc";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { incomingCall } from "../../modules/incoming-call";
@@ -28,16 +28,47 @@ const duration = (ms) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 };
 
-function RoundButton({ icon, label, onPress, color = "rgba(255,255,255,0.14)", active, size = 64 }) {
+function ControlButton({ icon, label, onPress, active, disabled }) {
   return (
-    <View style={{ alignItems: "center", gap: 8, width: 84 }}>
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!active }}
-        style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, backgroundColor: active ? "#FFFFFF" : color, alignItems: "center", justifyContent: "center" }, pressed && { opacity: 0.8 }]}>
-        <Icon name={icon} size={size * 0.42} color={active ? colors.ink : "#FFFFFF"} strokeWidth={2} />
+    <View style={styles.control}>
+      <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!active, disabled: !!disabled }}
+        style={({ pressed }) => [styles.controlButton, active && styles.controlOn, pressed && { opacity: 0.8 }, disabled && { opacity: 0.4 }]}>
+        <Icon name={icon} size={24} color={active ? colors.night : "#FFFFFF"} strokeWidth={2} />
       </Pressable>
-      <T weight="semibold" style={{ color: "#FFFFFF", fontSize: 13, textAlign: "center" }}>{label}</T>
+      <T weight="medium" style={styles.controlLabel}>{label}</T>
     </View>
   );
+}
+
+function BigButton({ icon, label, color, onPress }) {
+  return (
+    <View style={styles.control}>
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
+        style={({ pressed }) => [styles.bigButton, { backgroundColor: color }, pressed && { opacity: 0.85 }]}>
+        <Icon name={icon} size={32} color="#FFFFFF" strokeWidth={2.1} />
+      </Pressable>
+      <T weight="semibold" style={styles.controlLabel}>{label}</T>
+    </View>
+  );
+}
+
+/** A soft ring that breathes around the avatar while a call is waiting to connect. */
+function Pulse({ active, size }) {
+  const [scale] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (!active) return undefined;
+    let loop = null;
+    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (reduce) return;
+      loop = Animated.loop(Animated.sequence([
+        Animated.timing(scale, { toValue: 1.18, duration: 1100, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1, duration: 1100, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+      ]));
+      loop.start();
+    }).catch(() => {});
+    return () => { loop?.stop(); scale.setValue(1); };
+  }, [active, scale]);
+  return <Animated.View style={[styles.pulse, { width: size, height: size, borderRadius: size / 2, transform: [{ scale }] }]} />;
 }
 
 export default function CallScreen({ call }) {
@@ -120,52 +151,76 @@ export default function CallScreen({ call }) {
     setSpeaker(!speaker);
   };
 
+  // On a live video call the controls step aside after a few seconds; a tap brings them back.
+  const [chrome, setChrome] = useState(true);
+  useEffect(() => {
+    if (!showRemoteVideo || !chrome) return undefined;
+    const timer = setTimeout(() => setChrome(false), 5000);
+    return () => clearTimeout(timer);
+  }, [showRemoteVideo, chrome]);
+  const showChrome = !showRemoteVideo || chrome;
+  const waiting = ringingIn || outgoingWait;
+
   return (
     <View style={styles.root}>
       {showRemoteVideo ? <RTCView streamURL={remoteUrl} objectFit="cover" style={StyleSheet.absoluteFill} /> : null}
       {video && localUrl && !call.cameraOff && call.state !== "ended" ? (
-        <RTCView streamURL={localUrl} objectFit="cover" mirror zOrder={1} style={showRemoteVideo ? styles.selfSmall : StyleSheet.absoluteFill} />
+        <RTCView streamURL={localUrl} objectFit="cover" mirror zOrder={1} style={showRemoteVideo ? styles.selfView : StyleSheet.absoluteFill} />
       ) : null}
-      <SafeAreaView style={styles.overlay} edges={["top", "bottom"]}>
-        <View style={[styles.top, showRemoteVideo && styles.topOnVideo]}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Icon name="lock" size={15} color={colors.nightSoft} />
-            <T style={{ color: colors.nightSoft, fontSize: 14 }}>TimbaChat {video ? "video" : "voice"} call · encrypted</T>
-          </View>
-          {!showRemoteVideo ? (
-            <View style={{ alignItems: "center", gap: 12, marginTop: 48 }}>
-              <Avatar name={call.peer.username} size={132} />
-            </View>
-          ) : null}
-          <T weight="heavy" style={styles.name} numberOfLines={1}>{call.peer.username}</T>
-          <T style={styles.status} accessibilityLiveRegion="polite">{status}</T>
-        </View>
+      {video && !showRemoteVideo ? <View style={styles.scrim} /> : null}
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => setChrome(true)} disabled={!showRemoteVideo} accessible={false} />
 
-        <View style={{ flex: 1 }} />
-
-        {ringingIn ? (
-          <View style={styles.answerRow}>
-            <RoundButton icon="hangup" label="Decline" color={colors.danger} size={76} onPress={() => calls.decline()} />
-            <RoundButton icon={video ? "video" : "phone"} label="Answer" color={colors.accent} size={76} onPress={() => calls.answer()} />
+      <SafeAreaView style={styles.overlay} edges={["top", "bottom"]} pointerEvents="box-none">
+        {showChrome ? (
+          <View style={styles.secure}>
+            <Icon name="lock" size={13} color={colors.nightSoft} />
+            <T style={styles.secureText}>End-to-end encrypted</T>
           </View>
         ) : null}
 
-        {outgoingWait || live ? (
-          <View style={{ gap: 26 }}>
+        {showRemoteVideo ? (
+          showChrome ? (
+            <View style={styles.videoTitle}>
+              <T weight="bold" style={{ color: "#FFFFFF", fontSize: 17 }} numberOfLines={1}>{call.peer.username}</T>
+              <T style={styles.timer}>{status}</T>
+            </View>
+          ) : null
+        ) : (
+          <View style={styles.identity}>
+            <View style={styles.avatarWrap}>
+              <Pulse active={waiting} size={164} />
+              <Avatar name={call.peer.username} size={124} />
+            </View>
+            <T weight="heavy" style={styles.name} numberOfLines={1}>{call.peer.username}</T>
+            <T style={styles.status} accessibilityLiveRegion="polite">{status}</T>
+          </View>
+        )}
+
+        <View style={{ flex: 1 }} pointerEvents="none" />
+
+        {ringingIn ? (
+          <View style={styles.answerRow}>
+            <BigButton icon="hangup" label="Decline" color={colors.danger} onPress={() => calls.decline()} />
+            <BigButton icon={video ? "video" : "phone"} label="Accept" color={colors.online} onPress={() => calls.answer()} />
+          </View>
+        ) : null}
+
+        {(outgoingWait || live) && showChrome ? (
+          <View style={styles.panel}>
             <View style={styles.controls}>
-              <RoundButton icon={call.muted ? "micOff" : "mic"} label={call.muted ? "Unmute" : "Mute"} active={call.muted} onPress={() => calls.setMuted(!call.muted)} />
+              {video ? null : <ControlButton icon="speaker" label="Speaker" active={speaker} onPress={toggleSpeaker} />}
+              <ControlButton icon={call.muted ? "micOff" : "mic"} label={call.muted ? "Unmute" : "Mute"} active={call.muted} onPress={() => calls.setMuted(!call.muted)} />
               {video ? (
                 <>
-                  <RoundButton icon={call.cameraOff ? "videoOff" : "video"} label={call.cameraOff ? "Camera on" : "Camera off"} active={call.cameraOff} onPress={() => calls.setCameraOff(!call.cameraOff)} />
-                  <RoundButton icon="flip" label="Flip" onPress={() => calls.switchCamera()} />
+                  <ControlButton icon={call.cameraOff ? "videoOff" : "video"} label={call.cameraOff ? "Camera on" : "Camera"} active={call.cameraOff} onPress={() => calls.setCameraOff(!call.cameraOff)} />
+                  <ControlButton icon="flip" label="Flip" onPress={() => calls.switchCamera()} disabled={call.cameraOff} />
                 </>
-              ) : (
-                <RoundButton icon="speaker" label="Speaker" active={speaker} onPress={toggleSpeaker} />
-              )}
+              ) : null}
             </View>
-            <View style={{ alignItems: "center" }}>
-              <RoundButton icon="hangup" label="Hang up" color={colors.danger} size={72} onPress={() => calls.hangUp()} />
-            </View>
+            <Pressable onPress={() => calls.hangUp()} accessibilityRole="button" accessibilityLabel="End call"
+              style={({ pressed }) => [styles.endButton, pressed && { opacity: 0.85 }]}>
+              <Icon name="hangup" size={30} color="#FFFFFF" strokeWidth={2.1} />
+            </Pressable>
           </View>
         ) : null}
       </SafeAreaView>
@@ -174,13 +229,26 @@ export default function CallScreen({ call }) {
 }
 
 const styles = StyleSheet.create({
-  root: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.ink, zIndex: 50 },
-  overlay: { flex: 1, paddingHorizontal: 24, paddingTop: 24, paddingBottom: 40 },
-  top: { alignItems: "center", gap: 10 },
-  topOnVideo: { backgroundColor: "rgba(23,23,26,0.55)", borderRadius: 20, paddingVertical: 12, paddingHorizontal: 18, alignSelf: "center" },
-  name: { color: "#FFFFFF", fontSize: 32, marginTop: 6 },
+  root: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.night, zIndex: 50 },
+  scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(11,18,54,0.6)" },
+  overlay: { flex: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20 },
+  secure: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.08)" },
+  secureText: { color: colors.nightSoft, fontSize: 12 },
+  identity: { alignItems: "center", marginTop: 56, gap: 6 },
+  avatarWrap: { width: 164, height: 164, alignItems: "center", justifyContent: "center", marginBottom: 18 },
+  pulse: { position: "absolute", borderWidth: 1.5, borderColor: colors.nightDim, backgroundColor: "rgba(174,183,224,0.08)" },
+  name: { color: "#FFFFFF", fontSize: 30, letterSpacing: -0.5 },
   status: { color: colors.nightSoft, fontSize: 16, textAlign: "center", fontVariant: ["tabular-nums"] },
-  answerRow: { flexDirection: "row", justifyContent: "space-around" },
-  controls: { flexDirection: "row", justifyContent: "center", gap: 18 },
-  selfSmall: { position: "absolute", top: 70, right: 16, width: 110, height: 160, borderRadius: 16, overflow: "hidden", zIndex: 2 },
+  videoTitle: { alignSelf: "flex-start", marginTop: 12, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: "rgba(11,18,54,0.55)", maxWidth: "62%" },
+  timer: { color: colors.nightSoft, fontSize: 13, fontVariant: ["tabular-nums"] },
+  answerRow: { flexDirection: "row", justifyContent: "space-around", paddingHorizontal: 12, paddingBottom: 12 },
+  panel: { borderRadius: 32, paddingTop: 18, paddingBottom: 20, paddingHorizontal: 12, backgroundColor: "rgba(255,255,255,0.08)", gap: 18, alignItems: "center" },
+  controls: { flexDirection: "row", justifyContent: "center", gap: 10, alignSelf: "stretch" },
+  control: { alignItems: "center", gap: 8, minWidth: 76 },
+  controlButton: { width: 58, height: 58, borderRadius: 29, backgroundColor: "rgba(255,255,255,0.14)", alignItems: "center", justifyContent: "center" },
+  controlOn: { backgroundColor: "#FFFFFF" },
+  controlLabel: { color: "#FFFFFF", fontSize: 12 },
+  bigButton: { width: 74, height: 74, borderRadius: 37, alignItems: "center", justifyContent: "center" },
+  endButton: { width: 68, height: 68, borderRadius: 34, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center" },
+  selfView: { position: "absolute", top: 64, right: 16, width: 104, height: 150, borderRadius: 18, overflow: "hidden", zIndex: 2 },
 });

@@ -2,6 +2,7 @@ import * as Notifications from "expo-notifications";
 import { useEffect, useRef, useState } from "react";
 import { AppState, BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { incomingCall } from "../../modules/incoming-call";
 import { useApp, useCall, useClientEvents } from "../app/AppContext";
 import { conversationFrom } from "../services/push";
 import { MotionView, T } from "../ui/components";
@@ -10,14 +11,16 @@ import { colors } from "../ui/theme";
 import CallScreen from "./CallScreen";
 import ChatScreen from "./ChatScreen";
 import ChatsScreen from "./ChatsScreen";
+import ExploreScreen from "./ExploreScreen";
 import PeopleScreen from "./PeopleScreen";
 import PhraseScreen from "./PhraseScreen";
-import SettingsScreen from "./SettingsScreen";
+import ProfileScreen from "./ProfileScreen";
+import SettingsPage from "./SettingsPages";
 
 const TABS = [
   { key: "chats", label: "Chats", icon: "chats" },
-  { key: "people", label: "People", icon: "people" },
-  { key: "settings", label: "Settings", icon: "gear" },
+  { key: "explore", label: "Explore", icon: "compass" },
+  { key: "profile", label: "Profile", icon: "user" },
 ];
 
 export default function MainNavigator() {
@@ -32,6 +35,22 @@ export default function MainNavigator() {
   const push = (screen) => setStack((current) => [...current, screen]);
   const pop = () => setStack((current) => (current.length > 1 ? current.slice(0, -1) : current));
   const openChat = (conversationId) => setStack([{ name: "tabs" }, { name: "chat", conversationId }]);
+  const openPeople = () => setStack([{ name: "tabs" }, { name: "people" }]);
+
+  // A tapped chat notification (drawn natively) opens that chat; a contact
+  // request notification opens People.
+  useEffect(() => {
+    const open = () => {
+      const target = incomingCall.takeOpenConversation();
+      if (!target) return;
+      if (target === "people") openPeople();
+      else if (target === "chats") { setStack([{ name: "tabs" }]); setTab("chats"); }
+      else openChat(target);
+    };
+    open();
+    const sub = incomingCall.addOpenConversationListener(open);
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -68,7 +87,7 @@ export default function MainNavigator() {
       handled.current = id;
       const conversation = conversationFrom(response);
       if (conversation) openChat(conversation);
-      else if (response.notification.request.content.data?.type?.startsWith("friend")) setTab("people");
+      else if (response.notification.request.content.data?.type?.startsWith("friend")) openPeople();
     };
     const sub = Notifications.addNotificationResponseReceivedListener(handle);
     Notifications.getLastNotificationResponseAsync().then(handle).catch(() => {});
@@ -95,18 +114,37 @@ export default function MainNavigator() {
       </View>
     );
   }
+  if (top.name === "people") {
+    return (
+      <View style={{ flex: 1 }}>
+        <MotionView><PeopleScreen onOpen={openChat} onBack={pop} /></MotionView>
+        {callLayer}
+      </View>
+    );
+  }
+  if (top.name === "page") {
+    return (
+      <View style={{ flex: 1 }}>
+        <MotionView key={top.page}>
+          <SettingsPage page={top.page} onBack={pop} onPhrase={() => push({ name: "phrase" })}
+            onExplore={() => { setStack([{ name: "tabs" }]); setTab("explore"); }} />
+        </MotionView>
+        {callLayer}
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
       <MotionView key={tab}>
-        {tab === "chats" ? <ChatsScreen onOpen={openChat} onFindPeople={() => setTab("people")} requestCount={requestCount} /> : null}
-        {tab === "people" ? <PeopleScreen onOpen={openChat} /> : null}
-        {tab === "settings" ? <SettingsScreen onPhrase={() => push({ name: "phrase" })} /> : null}
+        {tab === "chats" ? <ChatsScreen onOpen={openChat} onFindPeople={openPeople} requestCount={requestCount} /> : null}
+        {tab === "explore" ? <ExploreScreen /> : null}
+        {tab === "profile" ? <ProfileScreen onPage={(page) => push({ name: "page", page })} onPhrase={() => push({ name: "phrase" })} /> : null}
       </MotionView>
       <View style={[styles.nav, { paddingBottom: Math.max(insets.bottom, 10) }]} accessibilityRole="tablist">
         {TABS.map((item) => {
           const on = item.key === tab;
-          const badge = item.key === "people" && requestCount > 0;
+          const badge = item.key === "chats" && requestCount > 0;
           return (
             <Pressable key={item.key} onPress={() => setTab(item.key)} style={({ pressed }) => [styles.tab, on && styles.activeTab, pressed && { opacity: 0.7 }]} accessibilityRole="tab"
               accessibilityState={{ selected: on }} accessibilityLabel={badge ? `${item.label}, ${requestCount} requests` : item.label}>
