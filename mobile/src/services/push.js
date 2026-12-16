@@ -1,6 +1,7 @@
 // Push notifications: messages and contact requests while the app is closed.
 // The server sends them only when this phone has no live connection.
 import * as Notifications from "expo-notifications";
+import { AndroidImportance, AndroidNotificationVisibility } from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
@@ -21,13 +22,13 @@ export async function createChannels() {
   if (Platform.OS !== "android") return;
   await Notifications.setNotificationChannelAsync("messages", {
     name: "Messages",
-    importance: Notifications.AndroidImportance.HIGH,
+    importance: AndroidImportance.HIGH,
     vibrationPattern: [0, 200, 120, 200],
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+    lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
   });
   await Notifications.setNotificationChannelAsync("requests", {
     name: "Contact requests",
-    importance: Notifications.AndroidImportance.DEFAULT,
+    importance: AndroidImportance.DEFAULT,
   });
 }
 
@@ -40,6 +41,18 @@ export async function askForNotifications() {
   if (current.granted) return true;
   if (!current.canAskAgain) return false;
   return (await Notifications.requestPermissionsAsync()).granted;
+}
+
+/**
+ * Shows Android's notification prompt once, right after a new or restored
+ * account signs in, so messages and calls can reach a closed app from day one.
+ * Declining is respected: the chat-list card and Settings still offer it.
+ */
+export async function askForNotificationsOnce() {
+  if (await notificationsAllowed()) return true;
+  if (await SecureStore.getItemAsync("tc_asked_notifications")) return false;
+  await SecureStore.setItemAsync("tc_asked_notifications", "1");
+  return askForNotifications();
 }
 
 /** Sends this phone's FCM token to the server, now and whenever it changes. */

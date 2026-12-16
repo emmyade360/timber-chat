@@ -1,5 +1,5 @@
 // Where the app is (welcome, sign-in, chats) and the services behind it.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { RTCIceCandidate, RTCPeerConnection, RTCSessionDescription, mediaDevices } from "react-native-webrtc";
 import { incomingCall } from "../../modules/incoming-call";
 import { createApi } from "../core/api.js";
@@ -25,18 +25,20 @@ export function AppProvider({ children }) {
   const [signin, setSignin] = useState(null); // { mode: register | login | restore, username }
   const [notice, setNotice] = useState(null); // an error to show on welcome or restore
   const services = useRef(null);
+  const [currentServices, setServices] = useState(null);
 
   const build = useCallback((identity) => {
     services.current?.client.stop();
     const api = createApi({ baseUrl: API_URL });
     const session = createSession({ api, identity });
-    const client = createChatClient({ session, identity, repo: repo(), wsUrl: WS_URL });
+    const client = createChatClient({ session, identity, repo: repo(), wsUrl: WS_URL, health: () => api.health(4000) });
     const calls = createCallManager({
       chat: client, session, identity, repo: repo(),
       webrtc: { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, mediaDevices },
     });
     logCalls(calls, client, identity);
     services.current = { api, session, client, calls, repo: repo(), identity };
+    setServices(services.current);
     return services.current;
   }, []);
 
@@ -80,6 +82,7 @@ export function AppProvider({ children }) {
           return;
         }
         if (loaded?.registered) {
+          // The loading screen signs in and connects; the chats open when ready.
           setSignin({ mode: "login" });
           setPhase("signin");
         } else {
@@ -109,6 +112,7 @@ export function AppProvider({ children }) {
     repo().clear();
     await wipeAccount();
     services.current = null;
+    setServices(null);
     setAccount(null);
     setPhase("welcome");
   }, []);
@@ -173,7 +177,7 @@ export function AppProvider({ children }) {
     },
   }), [account, build, signOut]);
 
-  const value = { phase, account, signin, notice, services: services.current, actions };
+  const value = { phase, account, signin, notice, services: currentServices, actions };
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
@@ -207,13 +211,10 @@ function logCalls(calls, client, identity) {
 /** The current call, re-rendering whenever it changes. */
 export function useCall() {
   const { services } = useApp();
-  const [call, setCall] = useState(services?.calls.current || null);
-  useEffect(() => {
-    if (!services) return undefined;
-    setCall(services.calls.current);
-    return services.calls.subscribe(setCall);
-  }, [services]);
-  return call;
+  const calls = services?.calls;
+  const subscribe = useCallback((listener) => calls?.subscribe(listener) || (() => {}), [calls]);
+  const snapshot = () => calls?.current || null;
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
 /** Re-renders when the chat client reports one of `events`. */

@@ -10,6 +10,10 @@ import { conversationKey, open, payloads, seal } from "../crypto/envelope.ts";
 const MAX_BACKOFF_MS = 30000;
 /** A tiny message every few minutes: the server counts it as activity from a connected phone. */
 const HEARTBEAT_MS = 4 * 60 * 1000;
+/** A reconnect re-downloads contacts only if the copy on the phone is older than this. */
+const CONTACTS_FRESH_MS = 2 * 60 * 1000;
+/** While waiting out a long backoff, ask the server how it is this often. */
+const PROBE_EVERY_MS = 5000;
 const ACK_BATCH = 500;
 export const MAX_MESSAGE_CHARS = 4000;
 
@@ -21,7 +25,7 @@ export function uuid() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl = globalThis.WebSocket, now = Date.now }) {
+export function createChatClient({ session, identity, repo, wsUrl, health, WebSocketImpl = globalThis.WebSocket, now = Date.now }) {
   const listeners = new Set();
   let socket = null;
   let status = "offline";
@@ -31,6 +35,12 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
   let requests = { received: [], sent: [] };
   let queue = Promise.resolve();
   let heartbeat = null;
+  let connecting = false;
+  let generation = 0;
+  let contactRefresh = null;
+  let handshakeTimer = null;
+  let probeTimer = null;
+  let contactsAt = 0;
   // After a socket that never opened, use a one-time ticket next time: it renews
   // the session if the server restarted and forgot it.
   let useTicket = false;
@@ -60,8 +70,18 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
   }
 
   /** Reloads contacts and requests. Contacts whose keys aren't signed by their own identity are refused. */
-  async function refreshContacts() {
+  function refreshContacts() {
+    if (!contactRefresh) {
+      const current = generation;
+      contactRefresh = loadContacts().finally(() => { if (current === generation) contactRefresh = null; });
+    }
+    return contactRefresh;
+  }
+
+  async function loadContacts() {
+    const current = generation;
     const data = await session.authed("/api/friends");
+    if (current !== generation) return 0;
     const verified = data.friends.filter((friend) =>
       verifyKexKeyBinding({ userId: friend.id, identityPk: friend.identity_pk, kexPk: friend.kex_pk, kexKeySignature: friend.kex_key_signature }),
     );
@@ -76,6 +96,7 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
       last_seen: friend.last_seen ? Date.parse(friend.last_seen) : null,
     })));
     requests = { received: data.pending_received, sent: data.pending_sent };
+    contactsAt = Date.now();
     emit("contacts");
     emit("requests", requests);
     return verified.length;
@@ -183,7 +204,9 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
   }
 
   async function connect() {
-    if (stopped || socket) return;
+    if (stopped || socket || connecting) return;
+    connecting = true;
+    const current = generation;
     setStatus("connecting");
     let credential;
     try {
@@ -192,45 +215,86 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
         ? (await session.authed("/api/ws-ticket", { method: "POST" })).ticket
         : await session.currentToken();
     } catch {
+      if (current !== generation) return;
+      connecting = false;
       setStatus("offline");
       scheduleReconnect();
       return;
     }
-    if (stopped) return;
+    if (stopped || current !== generation) return;
+    connecting = false;
     const ws = new WebSocketImpl(wsUrl, ["timber-v1", credential]);
     socket = ws;
     let opened = false;
     ws.onopen = () => {
+      if (socket !== ws || stopped) return;
       opened = true;
       useTicket = false;
       backoff = 1000;
       setStatus("online");
       flush();
+      clearTimeout(handshakeTimer);
+      // Presence may have changed while away, but the whole list isn't worth
+      // re-downloading on every blip of a flaky connection.
+      if (Date.now() - contactsAt > CONTACTS_FRESH_MS) refreshContacts().catch(() => {});
       clearInterval(heartbeat);
       heartbeat = setInterval(() => send("ping", {}), HEARTBEAT_MS);
     };
     ws.onmessage = (event) => {
+      if (socket !== ws || stopped) return;
       try {
         handleFrame(JSON.parse(event.data));
       } catch {}
     };
-    ws.onclose = () => {
+    ws.onclose = (event) => {
+      if (globalThis.__DEV__) console.warn("Socket closed", event.code, event.reason);
+      if (socket !== ws) return;
+      clearTimeout(handshakeTimer);
       if (!opened) useTicket = true;
       clearInterval(heartbeat);
       if (socket === ws) socket = null;
       setStatus("offline");
       scheduleReconnect();
     };
-    ws.onerror = () => {};
+    ws.onerror = (event) => { if (globalThis.__DEV__) console.warn("Socket error", event.message); };
+    handshakeTimer = setTimeout(() => {
+      if (socket !== ws || opened) return;
+      socket = null;
+      useTicket = true;
+      ws.close();
+      setStatus("offline");
+      scheduleReconnect();
+    }, 12000);
   }
 
   function scheduleReconnect() {
     if (stopped || reconnectTimer) return;
+    const wait = backoff;
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
+      clearTimeout(probeTimer);
       connect();
-    }, backoff);
+    }, wait);
     backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
+    // A sleeping server can wake in the middle of a long wait: check cheaply and
+    // reconnect the moment it answers, instead of sitting out the backoff.
+    if (health && wait > PROBE_EVERY_MS) probe();
+  }
+
+  function probe() {
+    clearTimeout(probeTimer);
+    probeTimer = setTimeout(async () => {
+      if (stopped || socket || connecting || !reconnectTimer) return;
+      if (await health()) {
+        if (stopped || socket || connecting || !reconnectTimer) return;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        backoff = 1000;
+        connect();
+      } else {
+        probe();
+      }
+    }, PROBE_EVERY_MS);
   }
 
   return {
@@ -242,14 +306,19 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
     },
 
     async start() {
+      if (!stopped) return;
       stopped = false;
-      await refreshContacts().catch(() => {});
-      await connect();
+      await Promise.all([connect(), refreshContacts().catch(() => {})]);
     },
     stop() {
       stopped = true;
+      generation += 1;
+      connecting = false;
+      contactRefresh = null;
       clearInterval(heartbeat);
+      clearTimeout(handshakeTimer);
       clearTimeout(reconnectTimer);
+      clearTimeout(probeTimer);
       reconnectTimer = null;
       const ws = socket;
       socket = null;
@@ -260,6 +329,7 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
     wake() {
       if (stopped || socket) return;
       clearTimeout(reconnectTimer);
+      clearTimeout(probeTimer);
       reconnectTimer = null;
       backoff = 1000;
       connect();

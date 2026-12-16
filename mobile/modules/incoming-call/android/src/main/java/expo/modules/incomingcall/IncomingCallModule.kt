@@ -1,9 +1,11 @@
 package expo.modules.incomingcall
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -50,6 +52,57 @@ class IncomingCallModule : Module() {
 
     Function("canUseFullScreenIntent") {
       IncomingCallNotifier.canUseFullScreen(context)
+    }
+
+    /** True when battery optimisation can't delay TimbaChat's pushes. */
+    Function("isIgnoringBatteryOptimizations") {
+      val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+      power.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    /** Shows Android's own "Let app always run in background?" dialog. */
+    Function("requestIgnoreBatteryOptimizations") {
+      val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      try {
+        context.startActivity(ask)
+      } catch (error: Exception) {
+        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      }
+    }
+
+    /**
+     * Opens the phone maker's Auto-start screen (Infinix/Tecno/itel, Xiaomi, Oppo,
+     * Vivo, Huawei). Returns false when there is none and the app's own settings
+     * page opened instead.
+     */
+    Function("openAutoStartSettings") {
+      val screens = listOf(
+        "com.transsion.phonemaster" to "com.cyin.himgr.autostart.AutoStartActivity",
+        "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
+        "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+        "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity",
+        "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
+        "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+        "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
+        "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+      )
+      val opened = screens.any { (pkg, activity) ->
+        val intent = Intent().setComponent(ComponentName(pkg, activity)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        intent.resolveActivity(context.packageManager) != null &&
+          try {
+            context.startActivity(intent)
+            true
+          } catch (error: Exception) {
+            false // Some builds list the screen but refuse outside callers; try the next.
+          }
+      }
+      if (!opened) {
+        context.startActivity(
+          Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+      }
+      opened
     }
 
     Function("openFullScreenIntentSettings") {

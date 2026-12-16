@@ -32,6 +32,8 @@ export default {
         "android.permission.VIBRATE",
         // Lets a call ring full screen over the lock screen (modules/incoming-call).
         "android.permission.USE_FULL_SCREEN_INTENT",
+        // Lets the app show Android's "run in background?" dialog (Settings, chat list card).
+        "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
       ],
       // Pulled in by libraries; TimbaChat needs none of them.
       blockedPermissions: [

@@ -22,6 +22,9 @@ export const incomingCall = {
   moveToBack: safe(() => native.moveToBack(), false),
   canUseFullScreenIntent: safe(() => native.canUseFullScreenIntent(), true),
   openFullScreenIntentSettings: safe(() => native.openFullScreenIntentSettings(), undefined),
+  isIgnoringBatteryOptimizations: safe(() => native.isIgnoringBatteryOptimizations(), true),
+  requestIgnoreBatteryOptimizations: safe(() => native.requestIgnoreBatteryOptimizations(), undefined),
+  openAutoStartSettings: safe(() => native.openAutoStartSettings(), false),
   // Calls back with nothing: read the action with takePendingAction().
   addActionListener: (listener) => {
     if (!native) return { remove() {} };
