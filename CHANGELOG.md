@@ -2,6 +2,22 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.1.0 — 2026-12-16
+
+### Features
+
+- **app:** publish TimbaChat 1.0.0 for Android (e8930cb)
+
+### Tests
+
+- **mobile:** allow for a hosting proxy's slower socket close (df8a2cd)
+
+### Chores
+
+- **mobile:** link the TimbaChat EAS project (6ce73de)
+
+Compared with [v2.0.0](../../compare/v2.0.0...v2.1.0).
+
 ## 2.0.0 — 2026-12-16
 
 ### Breaking changes
