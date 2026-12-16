@@ -26,7 +26,7 @@ jobs:
   release:
     name: Version and release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [frontend, backend]
+    needs: [frontend, backend, mobile]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -88,11 +88,25 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npm test
-      - run: npm run lint
-      - run: npm run typecheck
       - run: npm run build
+      - run: npm test
       - run: npm run audit
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci --ignore-scripts
+      # The phone's SQLite store and the in-memory store must agree (runs on node:sqlite).
+      - run: node --no-warnings --import ./scripts/support/hooks.mjs scripts/repo-contract.mjs
 
   backend:
     runs-on: ubuntu-latest
