@@ -15,7 +15,7 @@ use axum::{
         State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
-    http::{HeaderMap, header::{ORIGIN, SEC_WEBSOCKET_PROTOCOL}},
+    http::{HeaderMap, header::{HOST, ORIGIN, SEC_WEBSOCKET_PROTOCOL}},
     response::Response,
 };
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
@@ -206,18 +206,21 @@ struct CallEndInput {
     reason: Option<String>,
 }
 
-/// Browsers always send `Origin`; native apps do not. A browser page from another
-/// site is refused, while the phone app authenticates with its one-time ticket alone.
-fn origin_allowed(origin: Option<&str>, allowed: &std::collections::HashSet<String>) -> bool {
+/// Android's WebSocket sends the relay's own origin. Browser pages from other
+/// sites still need an explicitly allowed origin and a valid credential.
+fn origin_allowed(origin: Option<&str>, host: Option<&str>, allowed: &std::collections::HashSet<String>) -> bool {
     match origin {
         None => true,
-        Some(origin) => allowed.contains(origin),
+        Some(origin) => allowed.contains(origin) || host.is_some_and(|host| {
+            origin == format!("http://{host}") || origin == format!("https://{host}")
+        }),
     }
 }
 
 pub async fn websocket_handler(State(state): State<AppState>, headers: HeaderMap, websocket: WebSocketUpgrade) -> Result<Response, ApiError> {
     let origin = headers.get(ORIGIN).and_then(|value| value.to_str().ok());
-    if !origin_allowed(origin, &state.allowed_origins) {
+    let host = headers.get(HOST).and_then(|value| value.to_str().ok());
+    if !origin_allowed(origin, host, &state.allowed_origins) {
         return Err(ApiError::Forbidden("This origin is not allowed to open a socket.".into()));
     }
     // The one-time ticket travels in Sec-WebSocket-Protocol beside the app's
@@ -619,12 +622,16 @@ mod tests {
     }
 
     #[test]
-    fn native_apps_connect_without_an_origin_but_foreign_pages_cannot() {
+    fn native_apps_connect_with_or_without_the_relays_origin_but_foreign_pages_cannot() {
         let allowed: HashSet<String> = ["https://timbachat.vercel.app".to_string()].into();
-        assert!(origin_allowed(None, &allowed));
-        assert!(origin_allowed(Some("https://timbachat.vercel.app"), &allowed));
-        assert!(!origin_allowed(Some("https://evil.example"), &allowed));
-        assert!(!origin_allowed(Some("https://evil.example"), &HashSet::new()));
+        let host = Some("timber-chat.onrender.com");
+        assert!(origin_allowed(None, host, &allowed));
+        assert!(origin_allowed(Some("https://timber-chat.onrender.com"), host, &allowed));
+        assert!(origin_allowed(Some("https://timbachat.vercel.app"), host, &allowed));
+        assert!(!origin_allowed(Some("https://evil.example"), host, &allowed));
+        assert!(!origin_allowed(Some("https://other.onrender.com"), host, &allowed));
+        assert!(origin_allowed(Some("http://10.0.2.2:8787"), Some("10.0.2.2:8787"), &HashSet::new()));
+        assert!(!origin_allowed(Some("http://10.0.2.2:8787"), None, &HashSet::new()));
     }
 
     #[test]
