@@ -1,0 +1,22 @@
+# EAS Build (the Android app) reads this file only from the repository root, and
+# it replaces every .gitignore for the upload. Upload nothing but mobile/: the
+# backend and any local secrets must never leave this machine.
+/*
+!/mobile
+
+# Inside mobile/: skip dependencies and build output, but keep google-services.json,
+# which the build needs and git deliberately ignores.
+/mobile/node_modules
+/mobile/.expo
+/mobile/dist
+/mobile/web-build
+/mobile/android
+/mobile/ios
+/mobile/.kotlin
+/mobile/*.jks
+/mobile/*.keystore
+/mobile/*.p8
+/mobile/*.p12
+/mobile/*.key
+/mobile/*.pem
+/mobile/.env*

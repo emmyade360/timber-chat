@@ -1,0 +1,300 @@
+// The live connection to the relay and everything that flows through it.
+//
+// Messages are sealed on this phone and opened on the other one; the server only
+// ever holds ciphertext, and only until the recipient acknowledges it. Anything
+// written while offline waits in the outbox (status "sending") and goes out the
+// moment the socket reconnects.
+import { verifyKexKeyBinding } from "../crypto/identity.ts";
+import { conversationKey, open, payloads, seal } from "../crypto/envelope.ts";
+
+const MAX_BACKOFF_MS = 30000;
+const ACK_BATCH = 500;
+export const MAX_MESSAGE_CHARS = 4000;
+
+export function uuid() {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl = globalThis.WebSocket, now = Date.now }) {
+  const listeners = new Set();
+  let socket = null;
+  let status = "offline";
+  let stopped = true;
+  let backoff = 1000;
+  let reconnectTimer = null;
+  let requests = { received: [], sent: [] };
+  let queue = Promise.resolve();
+
+  const emit = (type, data) => listeners.forEach((listener) => listener(type, data));
+  const setStatus = (next) => {
+    if (status !== next) {
+      status = next;
+      emit("status", next);
+    }
+  };
+  const isOpen = () => socket && socket.readyState === 1;
+  const send = (type, payload) => {
+    if (!isOpen()) return false;
+    socket.send(JSON.stringify({ type, payload }));
+    return true;
+  };
+
+  function keyFor(contact) {
+    return conversationKey({
+      conversationId: contact.conversation_id,
+      kexSk: identity.kexSk,
+      peerKexPk: contact.kex_pk,
+      userId: identity.userId,
+      peerUserId: contact.id,
+    });
+  }
+
+  /** Reloads contacts and requests. Contacts whose keys aren't signed by their own identity are refused. */
+  async function refreshContacts() {
+    const data = await session.authed("/api/friends");
+    const verified = data.friends.filter((friend) =>
+      verifyKexKeyBinding({ userId: friend.id, identityPk: friend.identity_pk, kexPk: friend.kex_pk, kexKeySignature: friend.kex_key_signature }),
+    );
+    repo.replaceContacts(verified.map((friend) => ({
+      id: friend.id,
+      username: friend.username,
+      identity_pk: friend.identity_pk,
+      kex_pk: friend.kex_pk,
+      kex_key_signature: friend.kex_key_signature,
+      conversation_id: friend.conversation_id,
+      online: friend.online,
+      last_seen: friend.last_seen ? Date.parse(friend.last_seen) : null,
+    })));
+    requests = { received: data.pending_received, sent: data.pending_sent };
+    emit("contacts");
+    emit("requests", requests);
+    return verified.length;
+  }
+
+  async function processItems(items) {
+    const acks = [];
+    const changed = new Set();
+    for (const item of items) {
+      if (item.kind === "read") {
+        repo.markRead(item.message_ids).forEach((conversation) => changed.add(conversation));
+        acks.push(item.id);
+        continue;
+      }
+      if (item.kind !== "message") {
+        acks.push(item.id);
+        continue;
+      }
+      let contact = repo.contactByConversation(item.conversation_id);
+      if (!contact) {
+        // A brand-new contact whose acceptance we haven't seen yet.
+        await refreshContacts().catch(() => {});
+        contact = repo.contactByConversation(item.conversation_id);
+      }
+      if (!contact) {
+        acks.push(item.id); // Not a contact any more: nothing we can open.
+        continue;
+      }
+      if (contact.id !== item.from) {
+        acks.push(item.id);
+        continue;
+      }
+      let body = null;
+      let messageStatus = "received";
+      try {
+        const payload = open({ key: keyFor(contact), conversationId: item.conversation_id, senderId: item.from, envelope: item });
+        body = payload.t === "text" ? String(payload.body ?? "") : null;
+        if (body === null) messageStatus = "undecryptable";
+      } catch {
+        messageStatus = "undecryptable";
+      }
+      repo.addMessage({
+        id: item.id,
+        client_id: item.client_id || null,
+        conversation_id: item.conversation_id,
+        sender_id: item.from,
+        mine: false,
+        body,
+        created_at: Date.parse(item.created_at) || now(),
+        status: messageStatus,
+      });
+      changed.add(item.conversation_id);
+      acks.push(item.id);
+    }
+    // Stored first, acknowledged second: a crash in between just re-delivers.
+    for (let i = 0; i < acks.length; i += ACK_BATCH) send("inbox.ack", { ids: acks.slice(i, i + ACK_BATCH) });
+    changed.forEach((conversation) => emit("messages", conversation));
+    if (changed.size) emit("incoming", [...changed]);
+  }
+
+  function handleFrame(frame) {
+    const { type, payload } = frame;
+    switch (type) {
+      case "inbox.items":
+        queue = queue.then(() => processItems(payload.items || [])).catch(() => {});
+        break;
+      case "message.sent": {
+        const conversation = repo.markSent(payload.client_id, payload.id, Date.parse(payload.sent_at));
+        if (conversation) emit("messages", conversation);
+        break;
+      }
+      case "presence.online":
+      case "presence.offline":
+        if (repo.setPresence(payload.user_id, type === "presence.online", payload.last_seen ? Date.parse(payload.last_seen) : null)) emit("contacts");
+        break;
+      case "friend.request":
+      case "friend.accepted":
+      case "friend.removed":
+        refreshContacts().catch(() => {});
+        emit("friend", frame);
+        break;
+      case "sync.required":
+        send("inbox.sync", {});
+        break;
+      case "error":
+        emit("error", payload);
+        break;
+      default:
+        if (type?.startsWith("call.")) emit("call", frame);
+    }
+  }
+
+  function trySend(message) {
+    const contact = repo.contactByConversation(message.conversation_id);
+    if (!contact || !isOpen()) return false;
+    const envelope = seal({ key: keyFor(contact), conversationId: message.conversation_id, senderId: identity.userId, payload: payloads.text(message.body) });
+    return send("message.send", { conversation_id: message.conversation_id, client_id: message.client_id, ...envelope });
+  }
+
+  function flush() {
+    repo.outbox().forEach(trySend);
+    for (const { conversation_id, ids } of repo.pendingReceipts()) {
+      if (send("receipt.read", { conversation_id, message_ids: ids })) repo.markReceiptsSent(ids);
+    }
+  }
+
+  async function connect() {
+    if (stopped || socket) return;
+    setStatus("connecting");
+    let ticket;
+    try {
+      ticket = (await session.authed("/api/ws-ticket", { method: "POST" })).ticket;
+    } catch {
+      setStatus("offline");
+      scheduleReconnect();
+      return;
+    }
+    if (stopped) return;
+    const ws = new WebSocketImpl(wsUrl, ["timber-v1", ticket]);
+    socket = ws;
+    ws.onopen = () => {
+      backoff = 1000;
+      setStatus("online");
+      flush();
+    };
+    ws.onmessage = (event) => {
+      try {
+        handleFrame(JSON.parse(event.data));
+      } catch {}
+    };
+    ws.onclose = () => {
+      if (socket === ws) socket = null;
+      setStatus("offline");
+      scheduleReconnect();
+    };
+    ws.onerror = () => {};
+  }
+
+  function scheduleReconnect() {
+    if (stopped || reconnectTimer) return;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, backoff);
+    backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
+  }
+
+  return {
+    get status() { return status; },
+    get requests() { return requests; },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    async start() {
+      stopped = false;
+      await refreshContacts().catch(() => {});
+      await connect();
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      const ws = socket;
+      socket = null;
+      ws?.close();
+      setStatus("offline");
+    },
+    /** Reconnect now, e.g. when the app returns to the foreground. */
+    wake() {
+      if (stopped || socket) return;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      backoff = 1000;
+      connect();
+    },
+
+    refreshContacts,
+
+    /** Stores the message locally first, so it shows (one clock) even with no connection. */
+    sendText(conversationId, text) {
+      const body = String(text).trim();
+      if (!body) return null;
+      if (body.length > MAX_MESSAGE_CHARS) throw new Error(`Messages can be up to ${MAX_MESSAGE_CHARS} characters.`);
+      const clientId = uuid();
+      const message = {
+        id: clientId,
+        client_id: clientId,
+        conversation_id: conversationId,
+        sender_id: identity.userId,
+        mine: true,
+        body,
+        created_at: now(),
+        status: "sending",
+      };
+      repo.addMessage(message);
+      emit("messages", conversationId);
+      trySend(message);
+      return message;
+    },
+
+    /** The chat is on screen: mark it seen and tell the sender (two ticks on their side). */
+    markRead(conversationId) {
+      if (repo.markSeen(conversationId)) emit("messages", conversationId);
+      for (const { conversation_id, ids } of repo.pendingReceipts()) {
+        if (conversation_id === conversationId && send("receipt.read", { conversation_id, message_ids: ids })) repo.markReceiptsSent(ids);
+      }
+    },
+
+    // Contacts
+    search: (q) => session.authed(`/api/users/search?q=${encodeURIComponent(q)}`),
+    requestContact: (userId) => session.authed("/api/friends/request", { method: "POST", body: { receiver_id: userId } }),
+    async respond(requestId, approve) {
+      const result = await session.authed(`/api/friends/requests/${encodeURIComponent(requestId)}/respond`, { method: "POST", body: { approve } });
+      await refreshContacts().catch(() => {});
+      return result;
+    },
+    async removeContact(userId) {
+      await session.authed(`/api/friends/${userId}`, { method: "DELETE" });
+      await refreshContacts().catch(() => {});
+    },
+
+    // Calls (Phase 3 builds on these)
+    sendSignal: (type, payload) => send(type, payload),
+    keyFor,
+  };
+}

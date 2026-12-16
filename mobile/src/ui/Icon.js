@@ -1,0 +1,51 @@
+import Svg, { Circle, Path, Rect } from "react-native-svg";
+
+// Stroke icons on a 24-unit grid, matching the design mockups.
+const shapes = {
+  search: [["c", 11, 11, 7], ["p", "M20 20l-3.5-3.5"]],
+  gear: [["c", 12, 12, 3], ["p", "M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"]],
+  back: [["p", "M15 5l-7 7 7 7"]],
+  phone: [["p", "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"]],
+  video: [["r", 3, 6, 13, 12], ["p", "M16 10l5-3v10l-5-3z"]],
+  send: [["p", "M4 12l16-8-6 16-2-7z"]],
+  chats: [["p", "M4 5h16v11H9l-5 4z"]],
+  people: [["c", 9, 8, 3.5], ["p", "M3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 7M21 20a6 6 0 0 0-4-5.6"]],
+  lock: [["r", 5, 11, 14, 9], ["p", "M8 11V8a4 4 0 0 1 8 0v3"]],
+  key: [["c", 8, 14, 4], ["p", "M11 11l9-9M17 5l2 2M15 7l2 2"]],
+  plus: [["p", "M12 5v14M5 12h14"]],
+  check: [["p", "M5 12.5l4.5 4.5L19 7"]],
+  close: [["p", "M6 6l12 12M18 6L6 18"]],
+  clock: [["c", 12, 12, 8], ["p", "M12 8v4l3 2"]],
+  chevron: [["p", "M9 5l7 7-7 7"]],
+  hangup: [["p", "M3 14c5-4 13-4 18 0l-2 3-4-1v-2a9 9 0 0 0-6 0v2l-4 1z"]],
+  mic: [["r", 9, 3, 6, 11], ["p", "M5 11a7 7 0 0 0 14 0M12 18v3"]],
+  micOff: [["p", "M3 3l18 18M9 9v2a3 3 0 0 0 5.1 2.1M15 10V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.6 5.3M19 11a7 7 0 0 1-.6 2.9M12 18v3"]],
+  speaker: [["p", "M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"]],
+  flip: [["p", "M4 7h11l-3-3M20 17H9l3 3"]],
+  videoOff: [["p", "M3 3l18 18M16 10l5-3v10l-2.5-1.5M14 14v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1"]],
+};
+
+export default function Icon({ name, size = 22, color = "#17171A", strokeWidth = 1.9 }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      {shapes[name].map(([kind, ...a], i) =>
+        kind === "c" ? <Circle key={i} cx={a[0]} cy={a[1]} r={a[2]} />
+          : kind === "r" ? <Rect key={i} x={a[0]} y={a[1]} width={a[2]} height={a[3]} rx={2} />
+          : <Path key={i} d={a[0]} />,
+      )}
+    </Svg>
+  );
+}
+
+/** One tick = the server has it; two = they read it; a clock = still on this phone. */
+export function Ticks({ status, color, readColor }) {
+  if (status === "sending") return <Icon name="clock" size={14} color={color} strokeWidth={2} />;
+  const read = status === "read";
+  return (
+    <Svg width={18} height={14} viewBox="0 0 22 22" fill="none" stroke={read ? readColor : color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"
+      accessibilityLabel={read ? "Read" : "Sent"}>
+      <Path d="M2 12.5l4 4L14 8" />
+      {read ? <Path d="M10 16.5l1 0L19 8" /> : null}
+    </Svg>
+  );
+}
