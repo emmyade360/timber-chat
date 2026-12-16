@@ -2,6 +2,17 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.5.0 — 2026-12-16
+
+### Features
+
+- **app:** publish TimbaChat 1.0.2 for Android (007c9b3)
+- **site:** shorter page and an update bar for new versions (b369e09)
+- **app:** notification replies, Explore, Profile pages and a new call screen (1854617)
+- **backend:** sealed message pushes, HTTP messaging and Explore (e98ecb7)
+
+Compared with [v2.4.0](../../compare/v2.4.0...v2.5.0).
+
 ## 2.4.0 — 2026-12-16
 
 ### Features
