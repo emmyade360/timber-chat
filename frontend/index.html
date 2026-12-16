@@ -10,6 +10,12 @@
 <script type="module" src="/src/main.js"></script>
 </head>
 <body>
+<div class="update" id="update" role="region" aria-label="Update" hidden>
+  <p><span class="update-tag">New</span> <span id="update-text"></span></p>
+  <a class="update-link" href="/timbachat.apk" download="TimbaChat.apk" id="update-link">Get it</a>
+  <button type="button" class="update-close" id="update-close" aria-label="Dismiss update notice">&times;</button>
+</div>
+
 <header class="nav">
   <a class="brand" href="/" aria-label="TimbaChat home"><svg aria-hidden="true" width="40" height="40" viewBox="0 0 120 120"><rect width="120" height="120" rx="27" fill="#2449D8"/><g transform="translate(60 60) scale(0.76) translate(-60 -57.5)"><line x1="60" y1="22" x2="43" y2="50" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line x1="60" y1="22" x2="77" y2="50" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line x1="43" y1="50" x2="27" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line x1="77" y1="50" x2="93" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line x1="43" y1="50" x2="60" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line x1="77" y1="50" x2="60" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line x1="27" y1="79" x2="60" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line x1="60" y1="79" x2="93" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><rect x="55" y="79" width="10" height="31" rx="5" fill="#FFFFFF"/><circle cx="43" cy="50" r="7.5" fill="#FFFFFF"/><circle cx="77" cy="50" r="7.5" fill="#FFFFFF"/><circle cx="27" cy="79" r="7.5" fill="#FFFFFF"/><circle cx="60" cy="79" r="7.5" fill="#FFFFFF"/><circle cx="93" cy="79" r="7.5" fill="#FFFFFF"/><path d="M60 5 C62.72 19.28 62.72 19.28 77 22 C62.72 24.72 62.72 24.72 60 39 C57.28 24.72 57.28 24.72 43 22 C57.28 19.28 57.28 19.28 60 5Z" fill="#FFFFFF"/></g></svg><span>TimbaChat</span></a>
   <a class="btn btn-small" href="#download">Download</a>
@@ -19,7 +25,7 @@
 <section class="hero" id="download">
   <div class="hero-text">
     <h1>Private chats that live on your phone.</h1>
-    <p class="lead">TimbaChat is a calm, private messenger for Android. No email, no phone number: just a username. Messages and calls are end-to-end encrypted, and your chats are stored only on your phone.</p>
+    <p class="lead">A private messenger for Android. Just a username, end-to-end encrypted messages and calls, and chats kept only on your phone.</p>
     <div class="cta">
       <a class="btn" id="apk-link" href="/timbachat.apk" download="TimbaChat.apk">Download for Android</a>
       <a class="link" href="#install">How to install</a>
@@ -29,46 +35,26 @@
   <div class="hero-art" aria-hidden="true">
     <div class="night">
       <div class="sky"><svg class="tca" width="100%" height="100%" viewBox="0 0 120 120" role="img" aria-label="TimbaChat loading"><line class="d0_00 tl" pathLength="1" x1="60" y1="22" x2="43" y2="50" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line class="d0_05 tl" pathLength="1" x1="60" y1="22" x2="77" y2="50" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line class="d0_10 tl" pathLength="1" x1="43" y1="50" x2="27" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line class="d0_15 tl" pathLength="1" x1="77" y1="50" x2="93" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line class="d0_20 tl" pathLength="1" x1="43" y1="50" x2="60" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line class="d0_25 tl" pathLength="1" x1="77" y1="50" x2="60" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line class="d0_30 tl" pathLength="1" x1="27" y1="79" x2="60" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><line class="d0_35 tl" pathLength="1" x1="60" y1="79" x2="93" y2="79" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><rect class="tt" x="55" y="79" width="10" height="31" rx="5" fill="#FFFFFF"/><g class="n1"><path class="tw" d="M43 39 C44.76 48.24 44.76 48.24 54 50 C44.76 51.76 44.76 51.76 43 61 C41.24 51.76 41.24 51.76 32 50 C41.24 48.24 41.24 48.24 43 39Z" fill="#FFFFFF"/><circle class="td" cx="43" cy="50" r="7.5" fill="#FFFFFF"/></g><g class="n2"><path class="tw" d="M77 39 C78.76 48.24 78.76 48.24 88 50 C78.76 51.76 78.76 51.76 77 61 C75.24 51.76 75.24 51.76 66 50 C75.24 48.24 75.24 48.24 77 39Z" fill="#FFFFFF"/><circle class="td" cx="77" cy="50" r="7.5" fill="#FFFFFF"/></g><g class="n3"><path class="tw" d="M27 68 C28.76 77.24 28.76 77.24 38 79 C28.76 80.76 28.76 80.76 27 90 C25.24 80.76 25.24 80.76 16 79 C25.24 77.24 25.24 77.24 27 68Z" fill="#FFFFFF"/><circle class="td" cx="27" cy="79" r="7.5" fill="#FFFFFF"/></g><g class="n4"><path class="tw" d="M60 68 C61.76 77.24 61.76 77.24 71 79 C61.76 80.76 61.76 80.76 60 90 C58.24 80.76 58.24 80.76 49 79 C58.24 77.24 58.24 77.24 60 68Z" fill="#FFFFFF"/><circle class="td" cx="60" cy="79" r="7.5" fill="#FFFFFF"/></g><g class="n5"><path class="tw" d="M93 68 C94.76 77.24 94.76 77.24 104 79 C94.76 80.76 94.76 80.76 93 90 C91.24 80.76 91.24 80.76 82 79 C91.24 77.24 91.24 77.24 93 68Z" fill="#FFFFFF"/><circle class="td" cx="93" cy="79" r="7.5" fill="#FFFFFF"/></g><g class="ta"><path d="M60 5 C62.72 19.28 62.72 19.28 77 22 C62.72 24.72 62.72 24.72 60 39 C57.28 24.72 57.28 24.72 43 22 C57.28 19.28 57.28 19.28 60 5Z" fill="#FFFFFF"/></g><path class="d0_00 sp" d="M18 24 C18.96 29.04 18.96 29.04 24 30 C18.96 30.96 18.96 30.96 18 36 C17.04 30.96 17.04 30.96 12 30 C17.04 29.04 17.04 29.04 18 24Z" fill="#FFFFFF"/><path class="d0_18 sp" d="M104 17 C105.12 22.88 105.12 22.88 111 24 C105.12 25.12 105.12 25.12 104 31 C102.88 25.12 102.88 25.12 97 24 C102.88 22.88 102.88 22.88 104 17Z" fill="#FFFFFF"/><path class="d0_36 sp" d="M12 93 C12.8 97.2 12.8 97.2 17 98 C12.8 98.8 12.8 98.8 12 103 C11.2 98.8 11.2 98.8 7 98 C11.2 97.2 11.2 97.2 12 93Z" fill="#FFFFFF"/><path class="d0_54 sp" d="M108 90 C108.96 95.04 108.96 95.04 114 96 C108.96 96.96 108.96 96.96 108 102 C107.04 96.96 107.04 96.96 102 96 C107.04 95.04 107.04 95.04 108 90Z" fill="#FFFFFF"/></svg></div>
-      <p class="night-title">TimbaChat</p>
-      <p class="night-sub">Stars gather into a tree as you sign in.</p>
     </div>
   </div>
 </section>
 
-<section class="features" aria-labelledby="why">
-  <h2 id="why">Why TimbaChat</h2>
-  <div class="grid">
-    <article class="card"><h3>Chats stay on your phone</h3><p>There is no chat history on a server. A message waits there, sealed, only until your contact's phone collects it, and never longer than 30 days.</p></article>
-    <article class="card"><h3>End-to-end encrypted</h3><p>Every message and call is locked on your phone and opened only on theirs. The server passes them along without being able to read them.</p></article>
-    <article class="card"><h3>Voice and video calls</h3><p>Calls ring full screen, even with the phone locked. They're tuned to stay clear on weak mobile data.</p></article>
-    <article class="card"><h3>Just a username</h3><p>No phone number, no email, no contact upload. People find you by your username, and only someone you accept can message or call you.</p></article>
-  </div>
+<section aria-label="Why TimbaChat">
+  <ul class="points">
+    <li><h3>On your phone only</h3><p>No chat history on a server. Messages wait, sealed, only until delivered.</p></li>
+    <li><h3>Encrypted end to end</h3><p>Messages and calls are locked on your phone and opened only on theirs.</p></li>
+    <li><h3>Voice and video calls</h3><p>They ring full screen, even locked, and stay clear on weak data.</p></li>
+    <li><h3>Just a username</h3><p>No number or email. Only people you accept can reach you.</p></li>
+  </ul>
 </section>
 
-<section class="install" id="install" aria-labelledby="install-title">
-  <h2 id="install-title">Install in four steps</h2>
+<section id="install" aria-labelledby="install-title">
+  <h2 id="install-title">Install</h2>
   <ol class="steps">
-<li><span class="step-n" aria-hidden="true">1</span><div><h3>Download the APK</h3><p>Tap the button above on your Android phone. If the browser asks, keep the file.</p></div></li>
-<li><span class="step-n" aria-hidden="true">2</span><div><h3>Allow the install</h3><p>Open the download. Android asks you to allow installs from your browser once: turn it on, then tap Install.</p></div></li>
-<li><span class="step-n" aria-hidden="true">3</span><div><h3>Choose a username</h3><p>Open TimbaChat and pick a name. No email or phone number. Then back up your 12-word recovery phrase in Settings.</p></div></li>
-<li><span class="step-n" aria-hidden="true">4</span><div><h3>Let calls ring</h3><p>On Tecno, Infinix and Xiaomi phones, turn on Auto-start for TimbaChat and set its battery use to Unrestricted, so calls and messages reach you when the app is closed.</p></div></li>
+    <li><span class="step-n" aria-hidden="true">1</span><p><strong>Download and open the APK.</strong> Allow installs from your browser when Android asks.</p></li>
+    <li><span class="step-n" aria-hidden="true">2</span><p><strong>Pick a username.</strong> Then save your 12-word recovery phrase: it's the only way back in on a new phone.</p></li>
+    <li><span class="step-n" aria-hidden="true">3</span><p><strong>Let it run in the background.</strong> On Tecno, Infinix or Xiaomi, turn on Auto-start so messages and calls arrive with the app closed.</p></li>
   </ol>
-</section>
-
-<section class="honest" aria-labelledby="honest-title">
-  <h2 id="honest-title">What the server can and can't see</h2>
-  <div class="two">
-    <div class="card"><h3>It knows</h3><ul><li>Your username and your public keys</li><li>Who your contacts are</li><li>When a message or call is sent, and when you were last online (you can hide that)</li></ul></div>
-    <div class="card"><h3>It never sees</h3><ul><li>What you write</li><li>What you say or show on a call</li><li>Your 12-word recovery phrase</li></ul></div>
-  </div>
-</section>
-
-<section class="notes" aria-labelledby="notes-title">
-  <h2 id="notes-title">Good to know</h2>
-  <div class="two">
-    <div class="card"><h3>Keep your 12 words</h3><p>Your account is a recovery phrase, not a password. If you lose your phone, those words bring back your username and contacts. Old chats stay on the old phone.</p></div>
-    <div class="card"><h3>Sometimes it takes a minute</h3><p>TimbaChat runs on a free server that naps when nobody is chatting. Signing in can take up to a minute while it wakes up; the stars keep you company.</p></div>
-  </div>
 </section>
 </main>
 

@@ -1,16 +1,17 @@
 // Puts a built TimbaChat APK on the website.
 //
-//   node scripts/publish-apk.mjs <path-to.apk | https URL from EAS>
+//   node scripts/publish-apk.mjs <path-to.apk | https URL from EAS> ["What's new, one line"]
 //
 // Copies it to frontend/public/timbachat.apk and writes frontend/public/apk.json
-// (version, size, SHA-256), which the download button shows. Commit both and
-// push main to publish.
+// (version, size, SHA-256, what's new), which the download button and the site's
+// update bar show. Commit both and push main to publish.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const source = process.argv[2];
+const notes = (process.argv[3] || "").replace(/\s+/g, " ").trim().slice(0, 140);
 if (!source) {
-  console.error("Usage: node scripts/publish-apk.mjs <path-to.apk | https://… .apk>");
+  console.error("Usage: node scripts/publish-apk.mjs <path-to.apk | https://… .apk> [\"What's new\"]");
   process.exit(1);
 }
 
@@ -32,6 +33,6 @@ const sha256 = createHash("sha256").update(bytes).digest("hex");
 writeFileSync(new URL("../frontend/public/timbachat.apk", import.meta.url), bytes);
 writeFileSync(
   new URL("../frontend/public/apk.json", import.meta.url),
-  `${JSON.stringify({ version, size: bytes.length, sha256, published: new Date().toISOString() }, null, 2)}\n`,
+  `${JSON.stringify({ version, size: bytes.length, sha256, published: new Date().toISOString(), ...(notes ? { notes } : {}) }, null, 2)}\n`,
 );
 console.log(`Published TimbaChat ${version}: ${(bytes.length / 1048576).toFixed(1)} MB, SHA-256 ${sha256}`);
