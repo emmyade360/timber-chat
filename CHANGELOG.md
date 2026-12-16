@@ -2,6 +2,25 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.0.0 — 2026-12-16
+
+### Breaking changes
+
+- **frontend:** landing page with the Android download (4ea164d)
+- **backend:** slim relay on Firestore and FCM for the Android app (4f30964)
+
+### Features
+
+- **backend:** Cloudflare TURN for calls on restrictive networks (eb33b51)
+- **mobile:** voice and video calls with a full-screen native ringer (8104a99)
+- **mobile:** TimbaChat Android app with chats, contacts and sign-in (28e6032)
+
+### Fixes
+
+- **backend:** update dependencies with security advisories (f527586)
+
+Compared with [v1.0.0](../../compare/v1.0.0...v2.0.0).
+
 ## 1.0.0 — 2026-08-24
 
 Baseline. Timber's backend and frontend previously carried separate, unmanaged
