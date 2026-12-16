@@ -1,21 +1,27 @@
 //! Ephemeral WebRTC relay configuration.
 //!
-//! The backend never receives media. It gives an authenticated browser the ICE
-//! configuration needed to establish a direct DTLS/SRTP media path, and creates a
-//! short-lived coturn REST credential when a shared secret is configured.
+//! The backend never receives media. It gives a signed-in phone the ICE
+//! configuration needed for a direct DTLS/SRTP media path, plus a TURN relay for
+//! networks that block one: Cloudflare's TURN service when its key is configured
+//! (credentials generated per request), otherwise a coturn server with ten-minute
+//! REST credentials. Without either, phones fall back to public STUN.
 
 use std::env;
 
-use axum::{Json, extract::Extension};
+use axum::{Json, extract::{Extension, State}};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use chrono::{DateTime, Duration, Utc};
 use hmac::{Hmac, Mac};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tracing::warn;
 use sha1::Sha1;
 
-use crate::{auth::AuthUser, error::ApiError};
+use crate::{AppState, auth::AuthUser, error::ApiError};
 
 const TURN_CREDENTIAL_TTL_MINUTES: i64 = 10;
+/// Long enough that a long call never outlives its relay credential.
+const CLOUDFLARE_TTL_SECONDS: i64 = 4 * 60 * 60;
 
 #[derive(Serialize)]
 pub struct IceServersResponse {
@@ -27,8 +33,9 @@ pub struct IceServersResponse {
 
 /// Matches the browser's `RTCIceServer` shape. `urls` deliberately stays an
 /// array so a deployment can offer UDP and TLS/TCP TURN endpoints together.
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct IceServer {
+    #[serde(deserialize_with = "one_or_many")]
     pub urls: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
@@ -73,9 +80,85 @@ fn rest_turn_credential(secret: &str, user: &AuthUser) -> (String, String, DateT
 /// Timber session. Production TURN credentials are ten-minute coturn REST
 /// credentials derived from `WEBRTC_TURN_SHARED_SECRET`; a long-lived static
 /// relay credential would otherwise outlive the Timber browser session.
+fn one_or_many<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Urls {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(match Urls::deserialize(deserializer)? {
+        Urls::One(url) => vec![url],
+        Urls::Many(urls) => urls,
+    })
+}
+
+/// Cloudflare's answer holds either one server object or a list of them.
+fn parse_cloudflare(body: &Value) -> Vec<IceServer> {
+    let servers = match body.get("iceServers") {
+        Some(Value::Array(list)) => list.clone(),
+        Some(single @ Value::Object(_)) => vec![single.clone()],
+        _ => Vec::new(),
+    };
+    servers
+        .into_iter()
+        .filter_map(|server| serde_json::from_value::<IceServer>(server).ok())
+        .map(|mut server| {
+            server.urls.retain(|url| ["stun:", "stuns:", "turn:", "turns:"].iter().any(|scheme| url.starts_with(scheme)));
+            server
+        })
+        .filter(|server| !server.urls.is_empty())
+        .collect()
+}
+
+fn valid_key_id(key_id: &str) -> bool {
+    !key_id.is_empty() && key_id.len() <= 64 && key_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Short-lived TURN credentials from Cloudflare, if `CLOUDFLARE_TURN_KEY_ID` and
+/// `CLOUDFLARE_TURN_API_TOKEN` are set. Any failure falls back to the other options.
+async fn cloudflare_turn(state: &AppState) -> Option<(Vec<IceServer>, DateTime<Utc>)> {
+    let key_id = env::var("CLOUDFLARE_TURN_KEY_ID").ok().map(|value| value.trim().to_owned())?;
+    let token = env::var("CLOUDFLARE_TURN_API_TOKEN").ok().map(|value| value.trim().to_owned())?;
+    if token.is_empty() || !valid_key_id(&key_id) {
+        return None;
+    }
+    let url = format!("https://rtc.live.cloudflare.com/v1/turn/keys/{key_id}/credentials/generate-ice-servers");
+    let response = state
+        .http
+        .post(url)
+        .bearer_auth(token)
+        .json(&json!({ "ttl": CLOUDFLARE_TTL_SECONDS }))
+        .timeout(std::time::Duration::from_secs(8))
+        .send()
+        .await;
+    match response {
+        Ok(response) if response.status().is_success() => {
+            let servers = parse_cloudflare(&response.json::<Value>().await.unwrap_or(Value::Null));
+            if servers.is_empty() {
+                warn!("Cloudflare TURN returned no usable servers");
+                return None;
+            }
+            Some((servers, Utc::now() + Duration::seconds(CLOUDFLARE_TTL_SECONDS)))
+        }
+        Ok(response) => {
+            warn!(status = %response.status(), "Cloudflare TURN refused the credential request");
+            None
+        }
+        Err(error) => {
+            warn!(%error, "Cloudflare TURN request failed");
+            None
+        }
+    }
+}
+
 pub async fn get_ice_servers(
+    State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
 ) -> Result<Json<IceServersResponse>, ApiError> {
+    if let Some((ice_servers, expires_at)) = cloudflare_turn(&state).await {
+        return Ok(Json(IceServersResponse { ice_servers, turn_configured: true, expires_at: Some(expires_at) }));
+    }
     let stun_urls = urls_from_env("WEBRTC_STUN_URLS", &["stun:", "stuns:"])?;
     let turn_urls = urls_from_env("WEBRTC_TURN_URLS", &["turn:", "turns:"])?;
     let turn_configured = !turn_urls.is_empty();
@@ -127,6 +210,28 @@ pub async fn get_ice_servers(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_both_shapes_of_cloudflare_answer() {
+        let list = json!({ "iceServers": [
+            { "urls": ["stun:stun.cloudflare.com:3478"] },
+            { "urls": ["turn:turn.cloudflare.com:3478?transport=udp", "turns:turn.cloudflare.com:443?transport=tcp", "https://bad"], "username": "u", "credential": "c" },
+        ] });
+        let servers = parse_cloudflare(&list);
+        assert_eq!(servers.len(), 2);
+        assert_eq!(servers[1].urls.len(), 2);
+        assert_eq!(servers[1].username.as_deref(), Some("u"));
+        let single = json!({ "iceServers": { "urls": "turn:turn.cloudflare.com:3478", "username": "u", "credential": "c" } });
+        assert_eq!(parse_cloudflare(&single)[0].urls, vec!["turn:turn.cloudflare.com:3478".to_string()]);
+        assert!(parse_cloudflare(&json!({ "error": "nope" })).is_empty());
+    }
+
+    #[test]
+    fn cloudflare_key_ids_cannot_change_the_url() {
+        assert!(valid_key_id("a1b2c3d4e5"));
+        assert!(!valid_key_id("abc/../../x"));
+        assert!(!valid_key_id(""));
+    }
 
     #[test]
     fn turn_rest_credentials_are_short_lived_and_account_scoped() {

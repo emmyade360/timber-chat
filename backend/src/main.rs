@@ -50,6 +50,7 @@ pub type FriendsCache = HashMap<Uuid, (Instant, HashMap<Uuid, String>)>;
 pub struct AppState {
     pub store: store::Store,
     pub fcm: fcm::Fcm,
+    pub http: Client,
     pub auth: auth::SharedAuth,
     pub events: broadcast::Sender<ws::PublishedEvent>,
     pub online_users: Arc<Mutex<HashMap<Uuid, usize>>>,
@@ -104,11 +105,12 @@ fn request_log_path(path: &str) -> &str {
     }
 }
 
-pub fn build_state(store: store::Store, fcm: fcm::Fcm, allowed_origins: HashSet<String>) -> AppState {
+pub fn build_state(store: store::Store, fcm: fcm::Fcm, http: Client, allowed_origins: HashSet<String>) -> AppState {
     let (events, _) = broadcast::channel(EVENT_BUFFER_SIZE);
     AppState {
         store,
         fcm,
+        http,
         auth: Arc::new(auth::AuthStore::default()),
         events,
         online_users: Arc::new(Mutex::new(HashMap::new())),
@@ -173,7 +175,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let google = google::GoogleAuth::from_env(http.clone())?;
     let prefix = firestore_prefix()?;
     let firestore = firestore::Firestore::new(google.clone(), http.clone(), prefix.clone());
-    let state = build_state(store::Store::new(firestore), fcm::Fcm::new(google.clone(), http), allowed_origins()?);
+    let state = build_state(store::Store::new(firestore), fcm::Fcm::new(google.clone(), http.clone()), http, allowed_origins()?);
     info!(project = %google.project_id, %prefix, "Using Firestore");
 
     let sweeper = state.clone();

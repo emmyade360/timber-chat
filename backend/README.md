@@ -23,7 +23,7 @@ calls live in memory, so the service runs as a **single instance**.
 | `routes/friends.rs` | Search, requests, accept/reject, remove; cached friendship lookups |
 | `routes/users.rs` | Own account, privacy, account deletion, public keys, push tokens |
 | `routes/calls.rs` | Calls ringing a phone whose app was closed |
-| `routes/webrtc.rs` | STUN/TURN configuration and ten-minute coturn credentials |
+| `routes/webrtc.rs` | STUN/TURN: Cloudflare TURN credentials (4 h), or coturn with ten-minute credentials |
 
 ## What the server keeps
 

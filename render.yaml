@@ -29,6 +29,13 @@ services:
       # Optional. Browser origins allowed to call the API; the Android app needs none.
       - key: ALLOWED_ORIGINS
         sync: false
+      # Cloudflare TURN (free tier): relays calls on networks that block direct
+      # connections. Dashboard -> Realtime -> TURN Server -> Create key.
+      - key: CLOUDFLARE_TURN_KEY_ID
+        sync: false
+      - key: CLOUDFLARE_TURN_API_TOKEN
+        sync: false
+      # Or your own coturn server instead.
       - key: WEBRTC_STUN_URLS
         sync: false
       - key: WEBRTC_TURN_URLS
