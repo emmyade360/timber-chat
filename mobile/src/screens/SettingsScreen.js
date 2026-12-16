@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
 import { useEffect, useState } from "react";
-import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, AppState, Linking, ScrollView, StyleSheet, View } from "react-native";
+import { incomingCall } from "../../modules/incoming-call";
 import { useApp } from "../app/AppContext";
 import { askForNotifications, notificationsAllowed, registerDevice } from "../services/push";
 import { Avatar, Button, Card, Row, Screen, SectionLabel, T, Toggle } from "../ui/components";
@@ -11,11 +12,19 @@ export default function SettingsScreen({ onPhrase }) {
   const { account, services, actions } = useApp();
   const [hideLastSeen, setHideLastSeen] = useState(null);
   const [alerts, setAlerts] = useState(null);
+  const [fullScreen, setFullScreen] = useState(true);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     services?.session.authed("/api/me").then((me) => setHideLastSeen(me.hide_last_seen)).catch(() => {});
-    notificationsAllowed().then(setAlerts).catch(() => {});
+    const refresh = () => {
+      notificationsAllowed().then(setAlerts).catch(() => {});
+      setFullScreen(incomingCall.canUseFullScreenIntent());
+    };
+    refresh();
+    // Permissions change in system settings while the app is in the background.
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") refresh(); });
+    return () => sub.remove();
   }, [services]);
 
   const toggleLastSeen = async (show) => {
@@ -100,6 +109,8 @@ export default function SettingsScreen({ onPhrase }) {
           <Card>
             <Row first title="Message alerts" subtitle={alerts ? "\"New message from …\", never the text" : "Off: you only see messages with the app open"}
               right={alerts ? <T weight="semibold" style={{ color: colors.online }}>On</T> : <Button label="Turn on" small onPress={turnOnAlerts} />} />
+            <Row title="Calls ring full screen" subtitle={fullScreen ? "Calls light up the screen, even when locked" : "Off: calls only show as a notification"}
+              right={fullScreen ? <T weight="semibold" style={{ color: colors.online }}>On</T> : <Button label="Allow" small onPress={() => incomingCall.openFullScreenIntentSettings()} />} />
           </Card>
         </View>
 

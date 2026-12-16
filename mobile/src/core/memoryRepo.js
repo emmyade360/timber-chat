@@ -106,7 +106,7 @@ export function createMemoryRepo() {
     pendingReceipts() {
       const groups = new Map();
       for (const message of messages.values()) {
-        if (!message.mine && message.seen && !message.receipt_sent && message.status !== "undecryptable") {
+        if (!message.mine && message.seen && !message.receipt_sent && message.status === "received") {
           if (!groups.has(message.conversation_id)) groups.set(message.conversation_id, []);
           groups.get(message.conversation_id).push(message.id);
         }

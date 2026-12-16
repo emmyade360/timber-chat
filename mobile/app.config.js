@@ -29,6 +29,8 @@ export default {
         "android.permission.CAMERA",
         "android.permission.WAKE_LOCK",
         "android.permission.VIBRATE",
+        // Lets a call ring full screen over the lock screen (modules/incoming-call).
+        "android.permission.USE_FULL_SCREEN_INTENT",
       ],
       // Pulled in by libraries; TimbaChat needs none of them.
       blockedPermissions: [

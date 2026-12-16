@@ -1,6 +1,9 @@
 // Where the app is (welcome, sign-in, chats) and the services behind it.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { RTCIceCandidate, RTCPeerConnection, RTCSessionDescription, mediaDevices } from "react-native-webrtc";
+import { incomingCall } from "../../modules/incoming-call";
 import { createApi } from "../core/api.js";
+import { createCallManager } from "../core/calls.js";
 import { createChatClient } from "../core/chat.js";
 import { createSession } from "../core/session.js";
 import { createSqliteRepo } from "../data/sqliteRepo.js";
@@ -28,8 +31,36 @@ export function AppProvider({ children }) {
     const api = createApi({ baseUrl: API_URL });
     const session = createSession({ api, identity });
     const client = createChatClient({ session, identity, repo: repo(), wsUrl: WS_URL });
-    services.current = { api, session, client, repo: repo(), identity };
+    const calls = createCallManager({
+      chat: client, session, identity, repo: repo(),
+      webrtc: { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, mediaDevices },
+    });
+    logCalls(calls, client, identity);
+    services.current = { api, session, client, calls, repo: repo(), identity };
     return services.current;
+  }, []);
+
+  /** Answer, Decline or a tap on the native ringing screen. */
+  const handleCallAction = useCallback(async (action) => {
+    const current = services.current;
+    if (!current || !action?.callId) return;
+    let ringing = current.calls.current;
+    if (ringing?.id !== action.callId || ringing.state === "ended") {
+      await current.calls.loadPending(action.callId).catch(() => null);
+      ringing = current.calls.current;
+    }
+    if (ringing?.id !== action.callId || ringing.state !== "ringing") {
+      // The caller already gave up.
+      incomingCall.cancel(action.callId);
+      if (action.action !== "show") incomingCall.setShowOverLockScreen(false);
+      return;
+    }
+    if (action.action === "answer") current.calls.answer();
+    if (action.action === "decline") {
+      current.calls.decline();
+      incomingCall.setShowOverLockScreen(false);
+      incomingCall.moveToBack();
+    }
   }, []);
 
   useEffect(() => {
@@ -39,6 +70,15 @@ export function AppProvider({ children }) {
           setAccount(loaded);
           build(loaded.identity);
         }
+        // Launched by an incoming call: the server is clearly awake, so skip the
+        // sign-in sequence and go straight to the call.
+        const callAction = loaded?.registered ? incomingCall.takePendingAction() : null;
+        if (callAction) {
+          setPhase("main");
+          services.current.client.start();
+          handleCallAction(callAction);
+          return;
+        }
         if (loaded?.registered) {
           setSignin({ mode: "login" });
           setPhase("signin");
@@ -47,7 +87,16 @@ export function AppProvider({ children }) {
         }
       })
       .catch(() => setPhase("welcome"));
-  }, [build]);
+  }, [build, handleCallAction]);
+
+  // While the app is running, the native ringer hands its buttons over here.
+  useEffect(() => {
+    const sub = incomingCall.addActionListener(() => {
+      const action = incomingCall.takePendingAction();
+      if (action) handleCallAction(action);
+    });
+    return () => sub.remove();
+  }, [handleCallAction]);
 
   /** Removes the account and every chat from this phone. */
   const signOut = useCallback(async () => {
@@ -126,6 +175,45 @@ export function AppProvider({ children }) {
 
   const value = { phase, account, signin, notice, services: services.current, actions };
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+/** Writes "Missed voice call" / "Video call · 2:31" lines into the chat when a call ends. */
+function logCalls(calls, client, identity) {
+  const logged = new Set();
+  calls.subscribe((call) => {
+    if (!call || call.state !== "ended" || logged.has(call.id)) return;
+    logged.add(call.id);
+    const kind = call.media === "video" ? "video call" : "voice call";
+    const seconds = call.connectedAt ? Math.round((Date.now() - call.connectedAt) / 1000) : 0;
+    const length = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    const incoming = call.direction === "incoming";
+    const body = call.connectedAt
+      ? `${kind[0].toUpperCase()}${kind.slice(1)} · ${length}`
+      : incoming ? `Missed ${kind}` : `${kind[0].toUpperCase()}${kind.slice(1)} · no answer`;
+    client.addLocal({
+      id: `call-${call.id}`,
+      conversation_id: call.conversationId,
+      sender_id: incoming ? call.peer.id : identity.userId,
+      mine: !incoming,
+      body,
+      created_at: Date.now(),
+      status: "call",
+      // Only a missed incoming call counts as unread.
+      seen: !(incoming && !call.connectedAt),
+    });
+  });
+}
+
+/** The current call, re-rendering whenever it changes. */
+export function useCall() {
+  const { services } = useApp();
+  const [call, setCall] = useState(services?.calls.current || null);
+  useEffect(() => {
+    if (!services) return undefined;
+    setCall(services.calls.current);
+    return services.calls.subscribe(setCall);
+  }, [services]);
+  return call;
 }
 
 /** Re-renders when the chat client reports one of `events`. */

@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+  <application>
+    <!-- Takes FCM messages ahead of Expo's service (registered at priority -1 for this
+         reason): calls ring natively, everything else is handed to Expo unchanged. -->
+    <service
+      android:name="expo.modules.incomingcall.CallMessagingService"
+      android:exported="false">
+      <intent-filter android:priority="10">
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

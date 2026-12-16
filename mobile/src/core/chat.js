@@ -293,7 +293,12 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
       await refreshContacts().catch(() => {});
     },
 
-    // Calls (Phase 3 builds on these)
+    /** A local-only entry such as a call log line ("Missed voice call"). */
+    addLocal(message) {
+      if (repo.addMessage(message)) emit("messages", message.conversation_id);
+    },
+
+    // Calls (src/core/calls.js)
     sendSignal: (type, payload) => send(type, payload),
     keyFor,
   };

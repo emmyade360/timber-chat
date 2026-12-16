@@ -1,7 +1,7 @@
 # TimbaChat for Android
 
-The TimbaChat app: private one-to-one chats that live on the phone (voice and
-video calls come next). Built with Expo (SDK 58) and installed as an APK from the TimbaChat site.
+The TimbaChat app: private one-to-one chats that live on the phone, with voice and
+video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat site.
 
 ## How it works
 
@@ -16,6 +16,14 @@ video calls come next). Built with Expo (SDK 58) and installed as an APK from th
   carry a signature from their identity key before it is used.
 - **Ticks**: a clock while the message is still on your phone, one tick once the
   server has it, two ticks once they have read it.
+- **Calls** use WebRTC (`src/core/calls.js`). Offer, answer and ICE candidates are
+  sealed with the conversation key before they reach the relay; media goes phone to
+  phone (or through TURN), encrypted by WebRTC. Voice is mono Opus at 24 kbps with
+  loss recovery; video starts at 360p, 15 fps, at most 350 kbps.
+- **Ringing**: the server sends a data-only push; `modules/incoming-call` (native)
+  shows a full-screen call over the lock screen with the phone's ringtone and
+  Answer/Decline, and stops when the caller hangs up. A call that opens the app
+  skips the sign-in sequence and goes straight to the call.
 - **Sign-in** plays the night-to-dawn sequence (at least 12 seconds) while the app
   wakes the free server, retrying 9 times over about 90 seconds, then signs in by
   signing a one-time challenge with the key. If the server never wakes, it offers
@@ -28,10 +36,14 @@ video calls come next). Built with Expo (SDK 58) and installed as an APK from th
 | `src/core/` | Platform-free logic shared with the Node tests: `api`, `session` (challenge sign-in, silent renewal), `wake` (retries), `chat` (socket, inbox, outbox, ticks, presence), `memoryRepo` |
 | `src/data/sqliteRepo.js` | The phone's chat store, same contract as `memoryRepo` |
 | `src/data/identityStore.js` | Recovery phrase and seed in the keystore |
+| `src/core/calls.js` | Call state, sealed signalling, waking for a pushed call, busy/no-answer/drop handling |
+| `src/core/callTuning.js` | Opus and video bitrate settings for weak mobile data |
+| `modules/incoming-call/` | Native full-screen ringer (Kotlin), takes call pushes ahead of Expo |
+| `src/services/callAudio.js` | Ringtone, ringback, earpiece/speaker (react-native-incall-manager) |
 | `src/services/push.js` | Notification channels, FCM token registration, tap-to-open |
 | `src/app/AppContext.js` | Welcome / sign-in / main, sign-out and account deletion |
 | `src/ui/` | Daylight theme, icons, the constellation-tree logo, `NightSky` (sign-in animation) |
-| `src/screens/` | Welcome, Restore, Sign-in, Chats, Chat, People, Settings, Recovery phrase |
+| `src/screens/` | Welcome, Restore, Sign-in, Chats, Chat, People, Settings, Recovery phrase, Call |
 
 ## One-time setup
 
@@ -59,4 +71,12 @@ With a backend running against a throwaway prefix
 node scripts/e2e-core.mjs                                   # two phones, in-memory store
 REPO=sqlite node --import ./scripts/support/hooks.mjs scripts/e2e-core.mjs
 node --import ./scripts/support/hooks.mjs scripts/repo-contract.mjs   # memory and SQLite stores agree
+```
+
+Calls run in a real browser with fake camera and microphone (backend started with
+`ALLOWED_ORIGINS=http://127.0.0.1:5310`):
+
+```sh
+npm i --no-save esbuild puppeteer-core
+CHROME_PATH=/usr/bin/chromium node scripts/e2e-calls.mjs
 ```

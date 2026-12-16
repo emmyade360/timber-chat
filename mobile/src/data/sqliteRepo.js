@@ -75,8 +75,8 @@ export function createSqliteRepo(name = "timbachat.db") {
     addMessage(m) {
       const result = db.runSync(
         `INSERT OR IGNORE INTO messages (id, server_id, client_id, conversation_id, sender_id, mine, body, created_at, status, seen, receipt_sent)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
-        [m.id, m.server_id ?? null, m.client_id ?? null, m.conversation_id, m.sender_id, m.mine ? 1 : 0, m.body ?? null, m.created_at, m.status],
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+        [m.id, m.server_id ?? null, m.client_id ?? null, m.conversation_id, m.sender_id, m.mine ? 1 : 0, m.body ?? null, m.created_at, m.status, m.seen ? 1 : 0],
       );
       return result.changes > 0;
     },
@@ -126,7 +126,7 @@ export function createSqliteRepo(name = "timbachat.db") {
 
     pendingReceipts() {
       const groups = new Map();
-      for (const row of all("SELECT id, conversation_id FROM messages WHERE mine = 0 AND seen = 1 AND receipt_sent = 0 AND status != 'undecryptable'")) {
+      for (const row of all("SELECT id, conversation_id FROM messages WHERE mine = 0 AND seen = 1 AND receipt_sent = 0 AND status = 'received'")) {
         if (!groups.has(row.conversation_id)) groups.set(row.conversation_id, []);
         groups.get(row.conversation_id).push(row.id);
       }

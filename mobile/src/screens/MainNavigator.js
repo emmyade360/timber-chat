@@ -2,11 +2,12 @@ import * as Notifications from "expo-notifications";
 import { useEffect, useRef, useState } from "react";
 import { AppState, BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useApp, useClientEvents } from "../app/AppContext";
+import { useApp, useCall, useClientEvents } from "../app/AppContext";
 import { conversationFrom } from "../services/push";
 import { T } from "../ui/components";
 import Icon from "../ui/Icon";
 import { colors } from "../ui/theme";
+import CallScreen from "./CallScreen";
 import ChatScreen from "./ChatScreen";
 import ChatsScreen from "./ChatsScreen";
 import PeopleScreen from "./PeopleScreen";
@@ -37,6 +38,7 @@ export default function MainNavigator() {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (services?.calls.current) return true; // use the call screen's buttons
       if (stackRef.current.length > 1) {
         pop();
         return true;
@@ -48,7 +50,7 @@ export default function MainNavigator() {
       return false;
     });
     return () => sub.remove();
-  }, [tab]);
+  }, [tab, services]);
 
   // Back to the foreground: reconnect straight away instead of waiting for the backoff.
   useEffect(() => {
@@ -69,9 +71,26 @@ export default function MainNavigator() {
     else if (response.notification.request.content.data?.type?.startsWith("friend")) setTab("people");
   }, [response]);
 
+  const call = useCall();
+  const startCall = (conversationId, media) => services.calls.start(conversationId, media).catch(() => {});
   const top = stack[stack.length - 1];
-  if (top.name === "chat") return <ChatScreen conversationId={top.conversationId} onBack={pop} />;
-  if (top.name === "phrase") return <PhraseScreen onBack={pop} />;
+  const callLayer = call ? <CallScreen call={call} /> : null;
+  if (top.name === "chat") {
+    return (
+      <View style={{ flex: 1 }}>
+        <ChatScreen conversationId={top.conversationId} onBack={pop} onCall={(media) => startCall(top.conversationId, media)} />
+        {callLayer}
+      </View>
+    );
+  }
+  if (top.name === "phrase") {
+    return (
+      <View style={{ flex: 1 }}>
+        <PhraseScreen onBack={pop} />
+        {callLayer}
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
@@ -96,6 +115,7 @@ export default function MainNavigator() {
           );
         })}
       </View>
+      {callLayer}
     </View>
   );
 }

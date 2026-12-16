@@ -1,0 +1,32 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.incomingcall'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.incomingcall"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+// CallMessagingService extends Expo's FCM service, so it compiles against expo-notifications.
+// The app already ships that library: Expo links it either as a project or as the
+// prebuilt artifact from its local Maven repo, so it is only needed at compile time here.
+def notificationsVersion = new groovy.json.JsonSlurper()
+  .parse(file("../../../node_modules/expo-notifications/package.json")).version
+
+dependencies {
+  implementation 'androidx.core:core:1.17.0'
+  implementation 'com.google.firebase:firebase-messaging:25.0.1'
+  def notificationsProject = findProject(':expo-notifications')
+  if (notificationsProject != null) {
+    compileOnly notificationsProject
+  } else {
+    compileOnly "host.exp.exponent:expo.modules.notifications:${notificationsVersion}"
+  }
+}

@@ -95,6 +95,14 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
           }
           renderItem={({ item }) => {
             if (item.type === "day") return <T style={styles.day}>{item.label}</T>;
+            if (item.status === "call") {
+              return (
+                <View style={styles.callLog}>
+                  <Icon name={item.body?.startsWith("Video") || item.body?.includes("video") ? "video" : "phone"} size={15} color={item.body?.startsWith("Missed") ? colors.danger : colors.muted} />
+                  <T style={{ fontSize: 13, color: item.body?.startsWith("Missed") ? colors.danger : colors.muted }}>{item.body} · {clock(item.created_at)}</T>
+                </View>
+              );
+            }
             const mine = item.mine;
             const broken = item.status === "undecryptable";
             return (
@@ -144,6 +152,7 @@ const styles = StyleSheet.create({
   body: { fontSize: 15.5, lineHeight: 21 },
   meta: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end" },
   error: { color: colors.danger, fontSize: 13, paddingHorizontal: 20, paddingBottom: 4 },
+  callLog: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.field, marginVertical: 4 },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10, borderTopWidth: 1, borderTopColor: colors.line },
   input: { flex: 1, minHeight: 48, maxHeight: 140, borderRadius: 24, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.field, paddingHorizontal: 18, paddingTop: 13, paddingBottom: 13, fontSize: 16, fontFamily: fonts.regular, color: colors.ink },
   send: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
