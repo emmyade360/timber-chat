@@ -381,6 +381,8 @@ async fn process_socket_event(state: &AppState, user: &AuthUser, raw_event: &str
         "message.send" => ("ws-message", 60, Duration::from_secs(60)),
         "inbox.ack" => ("ws-ack", 120, Duration::from_secs(60)),
         "inbox.sync" => ("ws-sync", 20, Duration::from_secs(60)),
+        // The app's heartbeat: real traffic from a connected phone, every few minutes.
+        "ping" => ("ws-ping", 6, Duration::from_secs(60)),
         "receipt.read" => ("ws-receipt", 60, Duration::from_secs(60)),
         "call.offer" => ("ws-call-offer", 4, Duration::from_secs(60)),
         "call.answer" => ("ws-call-answer", 8, Duration::from_secs(60)),
@@ -404,6 +406,7 @@ async fn process_socket_event(state: &AppState, user: &AuthUser, raw_event: &str
             Ok(None)
         }
         "inbox.sync" => Ok(Some(frame("inbox.items", json!({ "items": state.store.inbox(user.id).await? })))),
+        "ping" => Ok(None),
         "receipt.read" => {
             let input: ReadReceiptInput = deserialize_payload(event.payload)?;
             if input.message_ids.is_empty() {

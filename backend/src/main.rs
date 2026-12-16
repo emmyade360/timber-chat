@@ -180,6 +180,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = build_state(store::Store::new(firestore), fcm::Fcm::new(google.clone(), http.clone()), http, allowed_origins()?);
     info!(project = %google.project_id, %prefix, "Using Firestore");
 
+    // Right after a wake-up, open the connections the first sign-in will need
+    // (Google sign-in and Firestore) while the phone is still on its way.
+    let warm = state.clone();
+    tokio::spawn(async move {
+        if let Err(error) = warm.store.user(Uuid::nil()).await {
+            warn!(?error, "Warm-up request failed; the first real request will retry");
+        }
+    });
+
     let sweeper = state.clone();
     tokio::spawn(async move {
         let mut inbox = tokio::time::interval(INBOX_SWEEP_EVERY);
