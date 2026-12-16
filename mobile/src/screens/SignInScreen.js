@@ -1,5 +1,6 @@
 // Waking the free server and signing in, behind the night-to-dawn sequence.
-// It never finishes in under 12 seconds, by design.
+// It never finishes in under 15 seconds, by design, and dawn only breaks once
+// the live connection is open, so the chats never appear still waiting.
 import { useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,15 +8,34 @@ import { useApp } from "../app/AppContext";
 import { wakeServer, WAKE_DELAYS } from "../core/wake.js";
 import { createChannels, registerDevice } from "../services/push";
 import { Button, T } from "../ui/components";
-import NightSky from "../ui/NightSky";
+import ConnectingLine from "../ui/ConnectingLine";
+import NightSky, { BUILD_SECONDS } from "../ui/NightSky";
 import { colors } from "../ui/theme";
 
+const STEP = BUILD_SECONDS / 4;
 const STAGES = [
   { at: 0, title: "Waking up TimbaChat", body: "Our free server naps when it's quiet." },
-  { at: 3, title: "Finding your stars", body: "The server is answering." },
-  { at: 6, title: "Growing your tree", body: "Checking your keys on this phone." },
-  { at: 9, title: "Almost there", body: "Opening your private line." },
+  { at: STEP, title: "Finding your stars", body: "The server is answering." },
+  { at: STEP * 2, title: "Growing your tree", body: "Checking your keys on this phone." },
+  { at: STEP * 3, title: "Almost there", body: "Opening your private line." },
 ];
+/** How long sign-in waits for the live connection before opening the chats anyway. */
+const SOCKET_WAIT_MS = 20000;
+
+/** Resolves once the chat client is connected, or after `ms`. */
+function connected(client, ms) {
+  if (client.status === "online") return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { stop(); resolve(false); }, ms);
+    const stop = client.subscribe((type, status) => {
+      if (type === "status" && status === "online") {
+        clearTimeout(timer);
+        stop();
+        resolve(true);
+      }
+    });
+  });
+}
 
 export default function SignInScreen() {
   const { services, signin, account, actions } = useApp();
@@ -68,6 +88,8 @@ export default function SignInScreen() {
       createChannels().catch(() => {});
       registerDevice(services.session).catch(() => {});
       services.client.start();
+      await connected(services.client, SOCKET_WAIT_MS);
+      if (controller.signal.aborted) return;
       setReady(username);
     })();
     return () => controller.abort();
@@ -130,10 +152,13 @@ export default function SignInScreen() {
               <T style={{ color: colors.nightSoft, fontSize: 13, textAlign: "center" }}>Tried {WAKE_DELAYS.length} times over about 90 seconds</T>
             </View>
           ) : (
-            <Animated.View style={[styles.message, { opacity: fade }]} accessibilityLiveRegion="polite">
-              <T weight="heavy" style={[styles.title, { color: "#FFFFFF" }]}>{line.title}</T>
-              <T style={[styles.body, { color: colors.nightSoft }]}>{line.body}</T>
-            </Animated.View>
+            <View style={{ gap: 18 }}>
+              <Animated.View style={[styles.message, { opacity: fade }]} accessibilityLiveRegion="polite">
+                <T weight="heavy" style={[styles.title, { color: "#FFFFFF" }]}>{line.title}</T>
+                <T style={[styles.body, { color: colors.nightSoft }]}>{line.body}</T>
+              </Animated.View>
+              <ConnectingLine />
+            </View>
           )}
         </SafeAreaView>
       </NightSky>

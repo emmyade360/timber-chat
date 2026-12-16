@@ -10,7 +10,9 @@ import Svg, { Path } from "react-native-svg";
 import Logo, { TREE, starPath } from "./Logo";
 import { colors } from "./theme";
 
-export const BUILD_SECONDS = 12;
+/** Every moment of the sequence is stretched by this much: slower is calmer. */
+const PACE = 1.25;
+export const BUILD_SECONDS = 12 * PACE;
 
 const SKY = [[40, 80, 5], [120, 134, 4], [250, 150, 6], [365, 210, 4], [115, 330, 5], [28, 410, 4], [372, 450, 6], [140, 560, 4], [280, 720, 5], [64, 740, 4]];
 const SKY_APPEAR = [0.1, 0.5, 0.8, 1.2, 1.4, 1.8, 2.0, 2.3, 2.5, 2.9];
@@ -32,7 +34,7 @@ function Star({ x, y, r, color = "#FFFFFF", style }) {
  * Props: `ready` (signed in), `onDawn` (the day has fully arrived), `dim` (sign-in
  * failed: the stars fade back), `onBuilt` (the 12 s sequence has finished).
  */
-export default function NightSky({ ready, dim, onBuilt, onDawn, children, dayChildren }) {
+export default function NightSky({ ready, dim, onBuilt, onDawn, children, dayChildren, instant = false }) {
   const { width: W, height: H } = useWindowDimensions();
   const t = useRef(new Animated.Value(0)).current;
   const pulse = useRef(new Animated.Value(0)).current;
@@ -92,7 +94,7 @@ export default function NightSky({ ready, dim, onBuilt, onDawn, children, dayChi
       dawnStarted.current = true;
       Animated.timing(dawn, { toValue: 1, duration: 900, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => onDawnRef.current?.());
     };
-    if (built.current) {
+    if (built.current || instant) {
       start();
       return undefined;
     }
@@ -104,13 +106,14 @@ export default function NightSky({ ready, dim, onBuilt, onDawn, children, dayChi
       t.removeListener(id);
       clearInterval(timer);
     };
-  }, [ready, dawn, t]);
+  }, [ready, dawn, t, instant]);
 
   useEffect(() => {
     Animated.timing(dimmed, { toValue: dim ? 0.35 : 1, duration: 600, useNativeDriver: true }).start();
   }, [dim, dimmed]);
 
-  const at = (input, output) => t.interpolate({ inputRange: input, outputRange: output, extrapolate: "clamp" });
+  // Keyframes are written in seconds of the original 12-second sequence.
+  const at = (input, output) => t.interpolate({ inputRange: input.map((s) => s * PACE), outputRange: output, extrapolate: "clamp" });
   const { k, at: pos } = geo;
   const [apx, apy] = pos(TREE.apex);
 

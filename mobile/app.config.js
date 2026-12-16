@@ -8,7 +8,7 @@ export default {
     name: "TimbaChat",
     slug: "timbachat",
     owner: "adejorion",
-    version: "1.0.0",
+    version: "1.0.1",
     orientation: "portrait",
     icon: "./assets/icon.png",
     userInterfaceStyle: "light",

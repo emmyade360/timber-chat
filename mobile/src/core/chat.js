@@ -8,6 +8,8 @@ import { verifyKexKeyBinding } from "../crypto/identity.ts";
 import { conversationKey, open, payloads, seal } from "../crypto/envelope.ts";
 
 const MAX_BACKOFF_MS = 30000;
+/** A tiny message every few minutes: the server counts it as activity from a connected phone. */
+const HEARTBEAT_MS = 4 * 60 * 1000;
 const ACK_BATCH = 500;
 export const MAX_MESSAGE_CHARS = 4000;
 
@@ -28,6 +30,10 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
   let reconnectTimer = null;
   let requests = { received: [], sent: [] };
   let queue = Promise.resolve();
+  let heartbeat = null;
+  // After a socket that never opened, use a one-time ticket next time: it renews
+  // the session if the server restarted and forgot it.
+  let useTicket = false;
 
   const emit = (type, data) => listeners.forEach((listener) => listener(type, data));
   const setStatus = (next) => {
@@ -179,21 +185,29 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
   async function connect() {
     if (stopped || socket) return;
     setStatus("connecting");
-    let ticket;
+    let credential;
     try {
-      ticket = (await session.authed("/api/ws-ticket", { method: "POST" })).ticket;
+      // The session token opens the socket directly, saving a request per reconnect.
+      credential = useTicket
+        ? (await session.authed("/api/ws-ticket", { method: "POST" })).ticket
+        : await session.currentToken();
     } catch {
       setStatus("offline");
       scheduleReconnect();
       return;
     }
     if (stopped) return;
-    const ws = new WebSocketImpl(wsUrl, ["timber-v1", ticket]);
+    const ws = new WebSocketImpl(wsUrl, ["timber-v1", credential]);
     socket = ws;
+    let opened = false;
     ws.onopen = () => {
+      opened = true;
+      useTicket = false;
       backoff = 1000;
       setStatus("online");
       flush();
+      clearInterval(heartbeat);
+      heartbeat = setInterval(() => send("ping", {}), HEARTBEAT_MS);
     };
     ws.onmessage = (event) => {
       try {
@@ -201,6 +215,8 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
       } catch {}
     };
     ws.onclose = () => {
+      if (!opened) useTicket = true;
+      clearInterval(heartbeat);
       if (socket === ws) socket = null;
       setStatus("offline");
       scheduleReconnect();
@@ -232,6 +248,7 @@ export function createChatClient({ session, identity, repo, wsUrl, WebSocketImpl
     },
     stop() {
       stopped = true;
+      clearInterval(heartbeat);
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
       const ws = socket;

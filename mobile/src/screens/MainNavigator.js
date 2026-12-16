@@ -13,6 +13,10 @@ import ChatsScreen from "./ChatsScreen";
 import PeopleScreen from "./PeopleScreen";
 import PhraseScreen from "./PhraseScreen";
 import SettingsScreen from "./SettingsScreen";
+import WakeOverlay, { hasInternet } from "./WakeOverlay";
+
+/** How long a lost connection may last before checking whether the server is asleep. */
+const SLEEP_CHECK_MS = 3500;
 
 const TABS = [
   { key: "chats", label: "Chats", icon: "chats" },
@@ -30,6 +34,8 @@ export default function MainNavigator() {
   useClientEvents(["requests"]);
   const requestCount = services?.client.requests.received.length || 0;
   const handled = useRef(null);
+  const [waking, setWaking] = useState(false);
+  const checking = useRef(null);
   const response = Notifications.useLastNotificationResponse();
 
   const push = (screen) => setStack((current) => [...current, screen]);
@@ -52,12 +58,37 @@ export default function MainNavigator() {
     return () => sub.remove();
   }, [tab, services]);
 
-  // Back to the foreground: reconnect straight away instead of waiting for the backoff.
+  // Back to the foreground: reconnect straight away instead of waiting for the
+  // backoff. If the connection still isn't back a few seconds later and the phone
+  // does have internet, the server is asleep: show the night sky while it wakes.
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") services?.client.wake();
+    if (!services) return undefined;
+    const { client, api, calls } = services;
+    const check = () => {
+      clearTimeout(checking.current);
+      checking.current = setTimeout(async () => {
+        if (client.status === "online" || calls.current || AppState.currentState !== "active") return;
+        if (await api.health(4000)) {
+          client.wake(); // a blip, not a sleeping server
+        } else if (await hasInternet()) {
+          setWaking(true);
+        }
+      }, SLEEP_CHECK_MS);
+    };
+    const appSub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        client.wake();
+        check();
+      }
     });
-    return () => sub.remove();
+    const stop = client.subscribe((type, status) => {
+      if (type === "status" && status === "offline") check();
+    });
+    return () => {
+      appSub.remove();
+      stop();
+      clearTimeout(checking.current);
+    };
   }, [services]);
 
   // A tapped message notification opens its chat.
@@ -74,7 +105,8 @@ export default function MainNavigator() {
   const call = useCall();
   const startCall = (conversationId, media) => services.calls.start(conversationId, media).catch(() => {});
   const top = stack[stack.length - 1];
-  const callLayer = call ? <CallScreen call={call} /> : null;
+  const callLayer = call ? <CallScreen call={call} />
+    : waking ? <WakeOverlay api={services.api} client={services.client} onClose={() => setWaking(false)} /> : null;
   if (top.name === "chat") {
     return (
       <View style={{ flex: 1 }}>
