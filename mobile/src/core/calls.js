@@ -24,6 +24,7 @@ export function createCallManager({ chat, session, identity, repo, webrtc, now =
   const { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, mediaDevices } = webrtc;
   const listeners = new Set();
   let call = null;
+  let currentSnapshot = null;
   let iceCache = null;
 
   const snapshot = () => (call ? {
@@ -42,6 +43,7 @@ export function createCallManager({ chat, session, identity, repo, webrtc, now =
   } : null);
   const emit = () => {
     const current = snapshot();
+    currentSnapshot = current;
     listeners.forEach((listener) => listener(current));
   };
 
@@ -251,7 +253,7 @@ export function createCallManager({ chat, session, identity, repo, webrtc, now =
   }
 
   return {
-    get current() { return snapshot(); },
+    get current() { return currentSnapshot; },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

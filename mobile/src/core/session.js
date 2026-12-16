@@ -55,11 +55,12 @@ export function createSession({ api, identity }) {
 
   /** An authenticated request that survives an expired session or a server restart. */
   async function authed(path, options = {}) {
+    const usedToken = await currentToken();
     try {
-      return await api.request(path, { ...options, token: await currentToken() });
+      return await api.request(path, { ...options, token: usedToken });
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
-      token = null;
+      if (token === usedToken) token = null;
       return api.request(path, { ...options, token: await currentToken() });
     }
   }

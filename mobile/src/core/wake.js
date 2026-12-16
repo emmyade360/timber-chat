@@ -6,8 +6,10 @@ export const WAKE_DELAYS = [0, 3, 4, 6, 8, 10, 12, 15, 17];
 
 const sleep = (ms, signal) =>
   new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener?.("abort", () => { clearTimeout(timer); resolve(); });
+    const finish = () => { clearTimeout(timer); signal?.removeEventListener("abort", finish); resolve(); };
+    const timer = setTimeout(finish, ms);
+    signal?.addEventListener("abort", finish, { once: true });
+    if (signal?.aborted) finish();
   });
 
 /**
@@ -19,7 +21,7 @@ export async function wakeServer(api, { onAttempt, signal, delays = WAKE_DELAYS,
     if (delays[attempt]) await sleep(delays[attempt] * 1000, signal);
     if (signal?.aborted) return false;
     onAttempt?.(attempt + 1, delays.length);
-    if (await api.health(timeout)) return true;
+    if (await api.health(timeout, signal)) return !signal?.aborted;
   }
   return false;
 }

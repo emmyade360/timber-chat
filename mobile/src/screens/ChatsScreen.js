@@ -1,15 +1,19 @@
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useApp, useClientEvents } from "../app/AppContext";
-import { Avatar, Button, ConnectionNote, IconButton, Screen, T } from "../ui/components";
+import { Avatar, Button, ConnectionDot, Screen, T } from "../ui/components";
 import Icon, { Ticks } from "../ui/Icon";
 import { colors, fonts, formatTime } from "../ui/theme";
+import ReachCard from "./ReachCard";
 
-export default function ChatsScreen({ onOpen, onFindPeople, onSettings, requestCount }) {
+export default function ChatsScreen({ onOpen, onFindPeople, requestCount }) {
   const { services } = useApp();
-  useClientEvents(["messages", "contacts", "status"]);
+  const version = useClientEvents(["messages", "contacts"]);
+  useClientEvents(["status"]);
   const [query, setQuery] = useState("");
-  const rows = services ? services.repo.conversations() : [];
+  // The version is the invalidation signal for the local database snapshot.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => services?.repo.conversations() || [], [services, version]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
@@ -21,7 +25,7 @@ export default function ChatsScreen({ onOpen, onFindPeople, onSettings, requestC
       <View style={styles.top}>
         <View style={styles.topRow}>
           <T weight="heavy" style={styles.title} accessibilityRole="header">Chats</T>
-          <IconButton name="gear" label="Settings" onPress={onSettings} />
+          <ConnectionDot status={services?.client.status} />
         </View>
         <View style={styles.search}>
           <Icon name="search" size={18} color={colors.muted} />
@@ -29,21 +33,23 @@ export default function ChatsScreen({ onOpen, onFindPeople, onSettings, requestC
             accessibilityLabel="Search chats" style={styles.searchInput} autoCorrect={false} />
         </View>
       </View>
-      <ConnectionNote status={services?.client.status} />
-      {requestCount > 0 ? (
-        <Pressable onPress={onFindPeople} style={styles.requests} accessibilityRole="button">
-          <Icon name="people" size={20} color={colors.ink} />
-          <T style={{ flex: 1, fontSize: 14 }}><T weight="bold" style={{ fontSize: 14 }}>{requestCount} contact request{requestCount > 1 ? "s" : ""}</T> waiting for you</T>
-          <Icon name="chevron" size={18} color={colors.muted} />
-        </Pressable>
-      ) : null}
       <FlatList
         data={filtered}
         keyExtractor={(row) => row.contact.id}
-        contentContainerStyle={!filtered.length && styles.emptyWrap}
+        contentContainerStyle={filtered.length ? styles.list : styles.emptyWrap}
+        ListHeaderComponent={<>
+          <ReachCard />
+          {requestCount > 0 ? (
+            <Pressable onPress={onFindPeople} style={styles.requests} accessibilityRole="button">
+              <Icon name="people" size={20} color={colors.ink} />
+              <T style={{ flex: 1, fontSize: 14 }}><T weight="bold" style={{ fontSize: 14 }}>{requestCount} contact request{requestCount > 1 ? "s" : ""}</T> waiting for you</T>
+              <Icon name="chevron" size={18} color={colors.muted} />
+            </Pressable>
+          ) : null}
+        </>}
         ListEmptyComponent={
-          query ? <T style={styles.emptyText}>No chats match "{query}".</T> : (
-            <View style={{ gap: 16, alignItems: "center" }}>
+          query ? <View style={styles.empty}><T style={styles.emptyText}>No chats match “{query}”.</T></View> : (
+            <View style={styles.empty}>
               <T weight="bold" style={{ fontSize: 18 }}>No chats yet</T>
               <T style={styles.emptyText}>Find people by their username. Once they accept, you can chat and call.</T>
               <Button label="Find people" onPress={onFindPeople} small />
@@ -85,15 +91,17 @@ export default function ChatsScreen({ onOpen, onFindPeople, onSettings, requestC
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, gap: 12 },
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  title: { fontSize: 34 },
-  search: { height: 46, borderRadius: 999, backgroundColor: colors.field, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 },
+  title: { fontSize: 32, letterSpacing: -0.8 },
+  search: { height: 48, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 },
   searchInput: { flex: 1, fontSize: 15, fontFamily: fonts.regular, color: colors.ink, paddingVertical: 0 },
   requests: { marginHorizontal: 20, marginVertical: 8, padding: 14, borderRadius: 20, backgroundColor: colors.accentSoft, flexDirection: "row", alignItems: "center", gap: 10 },
-  row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 20, paddingVertical: 11 },
+  list: { paddingTop: 8, paddingBottom: 92 },
+  row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 16, marginHorizontal: 16, marginBottom: 8, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   line: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
   onlineDot: { position: "absolute", right: 0, bottom: 1, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.online, borderWidth: 2, borderColor: colors.ground },
   unread: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
-  emptyWrap: { flexGrow: 1, justifyContent: "center", padding: 32 },
+  emptyWrap: { flexGrow: 1, paddingTop: 8, paddingBottom: 92 },
+  empty: { flexGrow: 1, justifyContent: "center", alignItems: "center", gap: 16, padding: 32 },
   emptyText: { textAlign: "center", color: colors.muted, fontSize: 15, lineHeight: 22 },
   fab: { position: "absolute", right: 20, bottom: 20, width: 58, height: 58, borderRadius: 29, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
 });

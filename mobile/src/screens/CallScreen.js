@@ -43,7 +43,7 @@ function RoundButton({ icon, label, onPress, color = "rgba(255,255,255,0.14)", a
 export default function CallScreen({ call }) {
   const { services } = useApp();
   const calls = services.calls;
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
   const [speaker, setSpeaker] = useState(call.media === "video");
   const ringingIn = call.direction === "incoming" && call.state === "ringing";
   const outgoingWait = call.direction === "outgoing" && (call.state === "calling" || call.state === "ringing");

@@ -42,7 +42,7 @@ video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat
 | `src/services/callAudio.js` | Ringtone, ringback, earpiece/speaker (react-native-incall-manager) |
 | `src/services/push.js` | Notification channels, FCM token registration, tap-to-open |
 | `src/app/AppContext.js` | Welcome / sign-in / main, sign-out and account deletion |
-| `src/ui/` | Daylight theme, icons, the constellation-tree logo, `NightSky` (sign-in animation) |
+| `src/ui/` | Daylight theme, icons, constellation-tree logo, reduced-motion-aware transitions and connection dots |
 | `src/screens/` | Welcome, Restore, Sign-in, Chats, Chat, People, Settings, Recovery phrase, Call |
 
 ## One-time setup

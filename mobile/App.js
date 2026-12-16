@@ -13,12 +13,11 @@ import { colors } from "./src/ui/theme";
 function Root() {
   const { phase } = useApp();
   if (phase === "loading") {
-    return <View style={{ flex: 1, backgroundColor: colors.night, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color="#FFFFFF" /></View>;
+    return <View style={{ flex: 1, backgroundColor: colors.ground, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={colors.accent} /></View>;
   }
-  const dark = phase === "signin";
   return (
     <>
-      <StatusBar style={dark ? "light" : "dark"} />
+      <StatusBar style="dark" />
       {phase === "welcome" ? <WelcomeScreen /> : null}
       {phase === "restore" ? <RestoreScreen /> : null}
       {phase === "signin" ? <SignInScreen /> : null}
@@ -29,7 +28,7 @@ function Root() {
 
 export default function App() {
   const [fontsLoaded] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
-  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: colors.night }} />;
+  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: colors.ground }} />;
   return (
     <SafeAreaProvider>
       <KeyboardProvider>

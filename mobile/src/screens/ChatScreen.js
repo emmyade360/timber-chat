@@ -6,7 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useApp, useClientEvents } from "../app/AppContext";
 import { MAX_MESSAGE_CHARS } from "../core/chat.js";
 import { setOpenConversation } from "../services/push";
-import { Avatar, ConnectionNote, IconButton, T } from "../ui/components";
+import { Avatar, ConnectionDot, IconButton, T } from "../ui/components";
 import Icon, { Ticks } from "../ui/Icon";
 import { colors, fonts, lastSeenText } from "../ui/theme";
 
@@ -21,12 +21,15 @@ const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", min
 
 export default function ChatScreen({ conversationId, onBack, onCall }) {
   const { services } = useApp();
-  useClientEvents(["messages", "contacts", "status"]);
+  const version = useClientEvents(["messages", "contacts"]);
+  useClientEvents(["status"]);
   const [text, setText] = useState("");
   const [error, setError] = useState(null);
   const contact = services?.repo.contactByConversation(conversationId)
     || services?.repo.conversations().find((row) => row.contact.conversation_id === conversationId)?.contact;
-  const messages = services ? services.repo.messages(conversationId, 300) : [];
+  // Typing should not reload and regroup the message history from SQLite.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const messages = useMemo(() => services?.repo.messages(conversationId, 300) || [], [services, conversationId, version]);
   const newest = messages[messages.length - 1]?.id;
 
   // Newest first for the inverted list, with a day label after each day's last message.
@@ -79,8 +82,8 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
         </View>
         <IconButton name="video" label="Video call" onPress={() => onCall?.("video")} disabled={!onCall || contact?.removed} />
         <IconButton name="phone" label="Voice call" onPress={() => onCall?.("audio")} disabled={!onCall || contact?.removed} />
+        <ConnectionDot status={services?.client.status} />
       </View>
-      <ConnectionNote status={services?.client.status} />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <FlatList
           inverted

@@ -34,17 +34,22 @@ export default function PeopleScreen({ onOpen }) {
   useEffect(() => { client?.refreshContacts().catch(() => {}); }, [client]);
 
   useEffect(() => {
+    let active = true;
     const q = query.trim().replace(/^@/, "");
     if (q.length < 2) {
-      setResults([]);
       return undefined;
     }
-    setSearching(true);
     const timer = setTimeout(() => {
-      client.search(q).then(setResults).catch(() => setResults([])).finally(() => setSearching(false));
+      client.search(q).then((value) => { if (active) setResults(value); }).catch(() => { if (active) setResults([]); }).finally(() => { if (active) setSearching(false); });
     }, 300);
-    return () => clearTimeout(timer);
+    return () => { active = false; clearTimeout(timer); };
   }, [query, client]);
+
+  const changeQuery = (value) => {
+    setQuery(value);
+    setResults([]);
+    setSearching(value.trim().replace(/^@/, "").length >= 2);
+  };
 
   const act = async (key, work, done) => {
     setBusy(key);
@@ -96,7 +101,7 @@ export default function PeopleScreen({ onOpen }) {
         <T weight="heavy" style={styles.title} accessibilityRole="header">People</T>
         <View style={styles.search}>
           <Icon name="search" size={18} color={colors.muted} />
-          <TextInput value={query} onChangeText={setQuery} placeholder="Find by username" placeholderTextColor={colors.muted}
+          <TextInput value={query} onChangeText={changeQuery} placeholder="Find by username" placeholderTextColor={colors.muted}
             autoCapitalize="none" autoCorrect={false} accessibilityLabel="Find by username" style={styles.searchInput} />
         </View>
         {message ? <T style={{ fontSize: 14, color: colors.muted }} accessibilityLiveRegion="polite">{message}</T> : null}
@@ -135,7 +140,7 @@ export default function PeopleScreen({ onOpen }) {
               <Person key={contact.id} first={i === 0} name={contact.username} subtitle={lastSeenText(contact) || " "}
                 onPress={() => onOpen(contact.conversation_id)} onLongPress={() => remove(contact)}
                 right={contact.online ? <View style={styles.onlineDot} accessibilityLabel="online" /> : null} />
-            )) : <T style={styles.empty}>No contacts yet. Search for someone's username above.</T>}
+            )) : <T style={styles.empty}>No contacts yet. Search for a username above.</T>}
           </Card>
           {contacts.length ? <T style={styles.hint}>Press and hold a contact to remove them.</T> : null}
         </View>
@@ -155,10 +160,10 @@ export default function PeopleScreen({ onOpen }) {
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, gap: 12 },
-  title: { fontSize: 34 },
-  search: { height: 46, borderRadius: 999, backgroundColor: colors.field, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 },
+  title: { fontSize: 32, letterSpacing: -0.8 },
+  search: { height: 48, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 },
   searchInput: { flex: 1, fontSize: 15, fontFamily: fonts.regular, color: colors.ink, paddingVertical: 0 },
-  body: { padding: 16, gap: 20, paddingBottom: 40 },
+  body: { padding: 20, gap: 24, paddingBottom: 40 },
   person: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, minHeight: 64 },
   divider: { borderTopWidth: 1, borderTopColor: colors.line },
   empty: { padding: 18, color: colors.muted, fontSize: 15 },

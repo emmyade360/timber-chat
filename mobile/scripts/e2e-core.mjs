@@ -80,10 +80,12 @@ const conversation = ada.repo.contacts()[0].conversation_id;
 check(tobi.repo.contactById(ada.session.userId)?.conversation_id === conversation, "both phones share the conversation");
 
 // Live message, one tick, then two ticks
+const deliveryStart = performance.now();
 const sent = ada.chat.sendText(conversation, "See you at 5 then 👋");
 check(sent.status === "sending", "a new message starts as sending");
 check(await until(() => ada.repo.messages(conversation).at(-1).status === "sent"), "one tick once the server has it");
 check(await until(() => tobi.repo.messages(conversation).some((m) => m.body === "See you at 5 then 👋")), "tobi's phone decrypts it");
+console.log(`METRIC  encrypted send to observed recipient delivery: ${Math.round(performance.now() - deliveryStart)} ms (50 ms polling)`);
 check(tobi.repo.conversations()[0].unread === 1, "it shows as unread for tobi");
 tobi.chat.markRead(conversation);
 check(tobi.repo.conversations()[0].unread === 0, "opening the chat clears unread");
