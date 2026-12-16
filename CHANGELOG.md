@@ -2,6 +2,23 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.2.0 — 2026-12-16
+
+### Features
+
+- **mobile:** calmer sign-in, reconnect screen, lighter reconnects (1.0.1) (8b9790f)
+
+### Performance
+
+- **backend:** smaller binary, warm connections at boot, app heartbeat (8ba28a5)
+- **backend:** less data and faster recovery on unstable networks (1849695)
+
+### Documentation
+
+- status report (7e36e45)
+
+Compared with [v2.1.0](../../compare/v2.1.0...v2.2.0).
+
 ## 2.1.0 — 2026-12-16
 
 ### Features
