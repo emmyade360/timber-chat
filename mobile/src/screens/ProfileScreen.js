@@ -7,6 +7,7 @@ import { usePermissions } from "../services/permissions";
 import { Avatar, Button, Card, ConnectionDot, LinkRow, PermissionCard, Screen, T } from "../ui/components";
 import Icon from "../ui/Icon";
 import { colors, fonts } from "../ui/theme";
+import ReachCard from "./ReachCard";
 
 const MAX_BIO = 140;
 
@@ -80,6 +81,8 @@ export default function ProfileScreen({ onPage, onPhrase, onStarred }) {
         {!account?.backedUp ? (
           <PermissionCard icon="key" title="Save your recovery phrase" body="The only way back in if you lose this phone" action="Back up" onPress={onPhrase} />
         ) : null}
+
+        <ReachCard />
 
         <Card>
           <LinkRow first icon="star" title="Starred messages" summary="Messages you kept" onPress={onStarred} />

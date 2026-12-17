@@ -9,7 +9,7 @@ export default {
     slug: "timbachat",
     scheme: "timbachat",
     owner: "orion365",
-    version: "1.0.12",
+    version: "1.0.13",
     // Over-the-air updates (EAS Update): screen and logic changes reach installed
     // phones without a new APK. The runtime version is a fingerprint of the native
     // code, so an update only goes to APKs it's compatible with; a native change
@@ -30,7 +30,7 @@ export default {
     splash: { image: "./assets/splash-icon.png", resizeMode: "contain", backgroundColor: "#0B1236" },
     android: {
       package: "com.timbachat.app",
-      versionCode: 2,
+      versionCode: 3,
       // Tapping a group invite opens the app: the site's /join/<code> address,
       // and timbachat://join/<code> for links shared as plain text.
       intentFilters: [

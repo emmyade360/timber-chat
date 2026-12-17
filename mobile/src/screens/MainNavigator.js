@@ -211,13 +211,11 @@ export default function MainNavigator() {
       <View style={[styles.nav, { paddingBottom: Math.max(insets.bottom, 10) }]} accessibilityRole="tablist">
         {TABS.map((item) => {
           const on = item.key === tab;
-          const badge = item.key === "chats" && requestCount > 0;
           return (
             <Pressable key={item.key} onPress={() => setTab(item.key)} style={({ pressed }) => [styles.tab, on && styles.activeTab, pressed && { opacity: 0.7 }]} accessibilityRole="tab"
-              accessibilityState={{ selected: on }} accessibilityLabel={badge ? `${item.label}, ${requestCount} requests` : item.label}>
+              accessibilityState={{ selected: on }} accessibilityLabel={item.label}>
               <View>
                 <Icon name={item.icon} color={on ? colors.accent : colors.muted} />
-                {badge ? <View style={styles.badge}><T weight="bold" style={{ color: "#FFFFFF", fontSize: 11 }}>{requestCount}</T></View> : null}
               </View>
               <T weight={on ? "bold" : "medium"} style={{ fontSize: 12, color: on ? colors.accent : colors.muted }}>{item.label}</T>
             </Pressable>
@@ -247,5 +245,4 @@ const styles = StyleSheet.create({
   nav: { flexDirection: "row", gap: 8, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.surface, paddingTop: 10 },
   tab: { flex: 1, alignItems: "center", gap: 4, minHeight: 56, borderRadius: 18, justifyContent: "center" },
   activeTab: { backgroundColor: colors.accentSoft },
-  badge: { position: "absolute", top: -6, right: -12, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
 });

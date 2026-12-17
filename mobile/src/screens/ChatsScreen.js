@@ -5,7 +5,6 @@ import { useApp, useClientEvents } from "../app/AppContext";
 import { Avatar, Button, ConnectionDot, Screen, T } from "../ui/components";
 import Icon, { Ticks } from "../ui/Icon";
 import { colors, fonts, formatTime } from "../ui/theme";
-import ReachCard from "./ReachCard";
 
 export default function ChatsScreen({ onOpen, onFindPeople, onSearchMessages, onNewGroup, requestCount, update }) {
   const { services } = useApp();
@@ -57,14 +56,6 @@ export default function ChatsScreen({ onOpen, onFindPeople, onSearchMessages, on
         keyExtractor={(row) => row.group?.id || row.contact.id}
         contentContainerStyle={filtered.length ? styles.list : styles.emptyWrap}
         ListHeaderComponent={<>
-          <ReachCard />
-          {requestCount > 0 ? (
-            <Pressable onPress={onFindPeople} style={styles.requests} accessibilityRole="button">
-              <Icon name="people" size={20} color={colors.ink} />
-              <T style={{ flex: 1, fontSize: 14 }}><T weight="bold" style={{ fontSize: 14 }}>{requestCount} contact request{requestCount > 1 ? "s" : ""}</T> waiting for you</T>
-              <Icon name="chevron" size={18} color={colors.muted} />
-            </Pressable>
-          ) : null}
         </>}
         ListEmptyComponent={
           query ? <View style={styles.empty}><T style={styles.emptyText}>No chats match “{query}”.</T></View> : (
@@ -109,8 +100,10 @@ export default function ChatsScreen({ onOpen, onFindPeople, onSearchMessages, on
         <Pressable onPress={onNewGroup} style={[styles.fab, styles.fabSecond]} accessibilityRole="button" accessibilityLabel="New group">
           <Icon name="people" size={24} color={colors.accent} strokeWidth={2.2} />
         </Pressable>
-        <Pressable onPress={onFindPeople} style={styles.fab} accessibilityRole="button" accessibilityLabel="New chat">
+        <Pressable onPress={onFindPeople} style={styles.fab} accessibilityRole="button"
+          accessibilityLabel={requestCount ? `New chat, ${requestCount} friend request${requestCount > 1 ? "s" : ""} waiting` : "New chat"}>
           <Icon name="plus" size={26} color="#FFFFFF" strokeWidth={2.2} />
+          {requestCount > 0 ? <View style={styles.requestDot} accessibilityLabel={`${requestCount} friend requests`} /> : null}
         </Pressable>
       </View>
     </Screen>
@@ -125,7 +118,6 @@ const styles = StyleSheet.create({
   searchMessages: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   search: { flex: 1, height: 48, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 },
   searchInput: { flex: 1, fontSize: 15, fontFamily: fonts.regular, color: colors.ink, paddingVertical: 0 },
-  requests: { marginHorizontal: 20, marginVertical: 8, padding: 14, borderRadius: 20, backgroundColor: colors.accentSoft, flexDirection: "row", alignItems: "center", gap: 10 },
   list: { paddingTop: 8, paddingBottom: 92 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 16, marginHorizontal: 16, marginBottom: 8, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   line: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
@@ -136,6 +128,7 @@ const styles = StyleSheet.create({
   emptyText: { textAlign: "center", color: colors.muted, fontSize: 15, lineHeight: 22 },
   fabs: { position: "absolute", right: 20, bottom: 20, alignItems: "center", gap: 12 },
   fab: { width: 58, height: 58, borderRadius: 29, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
+  requestDot: { position: "absolute", top: -2, right: -2, width: 13, height: 13, borderRadius: 7, backgroundColor: "#D92D4F", borderWidth: 2, borderColor: colors.ground },
   fabSecond: { width: 50, height: 50, borderRadius: 25, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   groupDot: { position: "absolute", right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.ground },
   updateCard: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 16, marginBottom: 10, padding: 12, borderRadius: 16, backgroundColor: colors.accentSoft },

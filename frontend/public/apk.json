@@ -1,7 +1,7 @@
 {
-  "version": "1.0.12",
-  "size": 44044770,
-  "sha256": "d74148729f774be832c801c536e3c12ae8a427a12c946c872957b2d4b12fc6d7",
-  "published": "2026-12-17T14:54:31.070Z",
-  "notes": "Faster offline startup, persisted sessions, and improved connection recovery"
+  "version": "1.0.13",
+  "size": 44044410,
+  "sha256": "3a1c3e09dde5a7541bb24a29a15ba2b547ecd9d172146b54728cc9f01fff4e1f",
+  "published": "2026-12-17T16:27:20.564Z",
+  "notes": "Move friend requests to the profile and add a chat alert dot"
 }
