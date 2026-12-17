@@ -2,6 +2,18 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.7.0 — 2026-12-17
+
+### Features
+
+- **app:** publish TimbaChat 1.0.4 for Android (75120b1)
+
+### Fixes
+
+- **app:** show the call screen again, add message tones and call transitions (f013ecc)
+
+Compared with [v2.6.0](../../compare/v2.6.0...v2.7.0).
+
 ## 2.6.0 — 2026-12-16
 
 ### Features
