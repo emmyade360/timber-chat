@@ -1,6 +1,7 @@
 {
-  "version": "1.0.8",
-  "size": 44033998,
-  "sha256": "d68efefb560682f317506ca66880e8f2d33fe6c3773843b2733e12ca07e1959f",
-  "published": "2026-12-17T08:53:38.188Z"
+  "version": "1.0.9",
+  "size": 44034082,
+  "sha256": "efbf1b5802aadc909768ccdba32a5a3744745364fb16b379ac8c170976b60173",
+  "published": "2026-12-17T09:15:54.173Z",
+  "notes": "Closed-app update notifications and notification settings"
 }
