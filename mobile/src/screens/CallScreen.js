@@ -210,7 +210,7 @@ export default function CallScreen({ call, minimized, onMinimize, onExpand, mini
   const { services } = useApp();
   const calls = services.calls;
   const [now, setNow] = useState(Date.now);
-  const [speaker, setSpeaker] = useState(() => (callAudio.isSpeakerOn() || call.media === "video"));
+  const speaker = !!call.speaker;
   const [swapped, setSwapped] = useState(false);
   const [chrome, setChrome] = useState(true);
   // Set a moment after the call ends: the view fades out, then the call is dismissed.
@@ -226,6 +226,17 @@ export default function CallScreen({ call, minimized, onMinimize, onExpand, mini
   useEffect(() => {
     Keyboard.dismiss();
   }, []);
+
+  // Keep a persistent Android notification with End, Mute and Speaker controls.
+  useEffect(() => {
+    const ongoing = !ringingIn && call.state !== "ended";
+    if (ongoing) {
+      incomingCall.showOngoingCallNotification(call.id, call.peer.username, call.media, call.muted, call.speaker);
+    } else {
+      incomingCall.cancelOngoingCallNotification(call.id);
+    }
+    return () => incomingCall.cancelOngoingCallNotification(call.id);
+  }, [call.id, call.peer.username, call.media, call.muted, call.speaker, call.state, ringingIn]);
 
   // Shown over the lock screen only while a call is up.
   useEffect(() => {
@@ -301,8 +312,8 @@ export default function CallScreen({ call, minimized, onMinimize, onExpand, mini
   }[call.state];
 
   const toggleSpeaker = () => {
+    calls.setSpeaker(!speaker);
     callAudio.setSpeaker(!speaker);
-    setSpeaker(!speaker);
   };
 
   if (showMini) {

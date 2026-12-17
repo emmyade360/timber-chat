@@ -2,7 +2,7 @@ import * as Notifications from "expo-notifications";
 import { useEffect, useRef, useState } from "react";
 import * as Linking from "expo-linking";
 import Constants from "expo-constants";
-import { AppState, BackHandler, Pressable, StyleSheet, View } from "react-native";
+import { Alert, AppState, BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { incomingCall } from "../../modules/incoming-call";
 import { useApp, useCall, useClientEvents } from "../app/AppContext";
@@ -150,12 +150,16 @@ export default function MainNavigator() {
   }, []);
 
   const call = useCall();
-  const startCall = (conversationId, media) => services.calls.start(conversationId, media).catch(() => {});
+  const startCall = (conversationId, media) => services.calls.start(conversationId, media).catch((error) => {
+    Alert.alert("Couldn't start call", error?.message || "Check your connection and try again.");
+  });
   const top = stack[stack.length - 1];
   // Rendered once, above every screen, so it survives navigation while minimised.
   // A new call always opens full screen.
   const callLayer = call ? (
-    <CallScreen call={call} minimized={call.id === minimizedId} onMinimize={() => setMinimizedId(call.id)} onExpand={() => setMinimizedId(null)} minimizeSignal={minimizeSignal} />
+    <View style={[StyleSheet.absoluteFill, styles.callLayer]} pointerEvents="box-none">
+      <CallScreen call={call} minimized={call.id === minimizedId} onMinimize={() => setMinimizedId(call.id)} onExpand={() => setMinimizedId(null)} minimizeSignal={minimizeSignal} />
+    </View>
   ) : null;
   let screen = null;
   if (top.name === "chat") {
@@ -239,6 +243,7 @@ export default function MainNavigator() {
 }
 
 const styles = StyleSheet.create({
+  callLayer: { zIndex: 100, elevation: 100 },
   nav: { flexDirection: "row", gap: 8, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.surface, paddingTop: 10 },
   tab: { flex: 1, alignItems: "center", gap: 4, minHeight: 56, borderRadius: 18, justifyContent: "center" },
   activeTab: { backgroundColor: colors.accentSoft },

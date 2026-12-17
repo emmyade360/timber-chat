@@ -78,6 +78,14 @@ class IncomingCallModule : Module() {
       IncomingCallNotifier.cancel(context, callId)
     }
 
+    Function("showOngoingCallNotification") { callId: String, peer: String, media: String, muted: Boolean, speaker: Boolean ->
+      IncomingCallNotifier.showOngoing(context, callId.take(80), peer.take(60), media, muted, speaker)
+    }
+
+    Function("cancelOngoingCallNotification") { callId: String ->
+      IncomingCallNotifier.cancelOngoing(context, callId)
+    }
+
     Function("isRinging") { callId: String ->
       IncomingCallNotifier.isShowing(context, callId)
     }

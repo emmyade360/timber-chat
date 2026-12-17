@@ -11,6 +11,7 @@ import { sharedRepo as repo } from "../data/sharedRepo.js";
 import { createKeys, loadAccount, markBackedUp, markRegistered, restoreKeys, wipeAccount } from "../data/identityStore.js";
 import { notifyActivity, notifyConversation, setLiveServices } from "../services/background.js";
 import { appLock, initAppLock } from "../services/appLock.js";
+import { callAudio } from "../services/callAudio.js";
 import { clearMe } from "../services/me.js";
 import { sounds } from "../services/sounds.js";
 import { unregisterDevice } from "../services/push.js";
@@ -58,6 +59,26 @@ export function AppProvider({ children }) {
   const handleCallAction = useCallback(async (action) => {
     const current = services.current;
     if (!current || !action?.callId) return;
+    const activeCall = current.calls.current;
+    if (action.action === "show" && activeCall?.id === action.callId && activeCall.state !== "ended") return;
+    if (["end", "mute", "speaker"].includes(action.action)) {
+      if (activeCall?.id !== action.callId || activeCall.state === "ended") {
+        incomingCall.cancelOngoingCallNotification(action.callId);
+        return;
+      }
+      if (action.action === "end") {
+        current.calls.hangUp();
+        incomingCall.setShowOverLockScreen(false);
+        incomingCall.moveToBack();
+      } else if (action.action === "mute") {
+        current.calls.setMuted(!activeCall.muted);
+      } else {
+        const speaker = !activeCall.speaker;
+        current.calls.setSpeaker(speaker);
+        callAudio.setSpeaker(speaker);
+      }
+      return;
+    }
     let ringing = current.calls.current;
     if (ringing?.id !== action.callId || ringing.state === "ended") {
       await current.calls.loadPending(action.callId).catch(() => null);

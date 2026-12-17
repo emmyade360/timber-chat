@@ -29,8 +29,12 @@ class CallActivityListener : ReactActivityLifecycleListener {
     }
     val action = IncomingCallNotifier.readAction(activity, intent) ?: return
     IncomingCallNotifier.setShowOverLockScreen(activity, true)
-    // Answer and Decline stop the ringing at once; a plain tap keeps ringing until JS takes over.
-    if (action.action != "show") IncomingCallNotifier.cancel(activity, action.callId)
+    // Answer and Decline stop the ringing at once; active-call controls clear the
+    // ongoing notification while JS applies the requested control.
+    when (action.action) {
+      "answer", "decline" -> IncomingCallNotifier.cancel(activity, action.callId)
+      "end", "mute", "speaker" -> IncomingCallNotifier.cancelOngoing(activity, action.callId)
+    }
     IncomingCallState.post(action)
   }
 }

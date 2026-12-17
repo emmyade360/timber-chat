@@ -41,6 +41,7 @@ export function createCallManager({ chat, session, identity, repo, webrtc, now =
     localStream: call.localStream || null,
     remoteStream: call.remoteStream || null,
     muted: !!call.muted,
+    speaker: !!call.speaker,
     cameraOff: !!call.cameraOff,
   } : null);
   const emit = () => {
@@ -179,6 +180,7 @@ export function createCallManager({ chat, session, identity, repo, webrtc, now =
       conversationId: payload.conversation_id,
       peer: contactFor(payload.conversation_id),
       media: payload.media === "video" ? "video" : "audio",
+      speaker: payload.media === "video",
       direction: "incoming",
       state: "ringing",
       offerSdp: offer.sdp,
@@ -251,7 +253,9 @@ export function createCallManager({ chat, session, identity, repo, webrtc, now =
   function hangUp(reason = "hangup", local) {
     if (!call || call.state === "ended") return;
     const wire = reason === "missed" ? "no_answer" : reason;
-    signal("call.end", { reason: ["hangup", "declined", "busy", "unavailable", "no_answer", "failed"].includes(wire) ? wire : "hangup" });
+    try {
+      signal("call.end", { reason: ["hangup", "declined", "busy", "unavailable", "no_answer", "failed"].includes(wire) ? wire : "hangup" });
+    } catch {}
     finish(local || (reason === "hangup" ? "ended" : reason));
   }
 
@@ -266,7 +270,7 @@ export function createCallManager({ chat, session, identity, repo, webrtc, now =
       if (call && call.state !== "ended") throw new Error("You're already on a call.");
       const peer = contactFor(conversationId);
       if (!peer) throw new Error("You can only call your contacts.");
-      call = { id: uuid(), conversationId, peer, media, direction: "outgoing", state: "calling", pendingCandidates: [] };
+      call = { id: uuid(), conversationId, peer, media, direction: "outgoing", state: "calling", speaker: media === "video", pendingCandidates: [] };
       const target = call;
       emit();
       try {
@@ -328,6 +332,11 @@ export function createCallManager({ chat, session, identity, repo, webrtc, now =
       if (!call) return;
       call.muted = muted;
       call.localStream?.getAudioTracks().forEach((track) => { track.enabled = !muted; });
+      emit();
+    },
+    setSpeaker(speaker) {
+      if (!call) return;
+      call.speaker = !!speaker;
       emit();
     },
     setCameraOff(off) {

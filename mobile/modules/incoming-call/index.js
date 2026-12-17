@@ -17,6 +17,8 @@ export const incomingCall = {
   available: Boolean(native),
   takePendingAction: safe(() => native.takePendingAction(), null),
   cancel: safe((callId) => native.cancel(callId), undefined),
+  showOngoingCallNotification: safe((callId, peer, media, muted, speaker) => native.showOngoingCallNotification(callId, peer, media, !!muted, !!speaker), undefined),
+  cancelOngoingCallNotification: safe((callId) => native.cancelOngoingCallNotification(callId), undefined),
   isRinging: safe((callId) => native.isRinging(callId), false),
   setShowOverLockScreen: safe((show) => native.setShowOverLockScreen(show), undefined),
   moveToBack: safe(() => native.moveToBack(), false),

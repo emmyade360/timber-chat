@@ -22,8 +22,8 @@ object MessageNotifier {
 
   // The channel with the chirp. A channel's sound is fixed once created, so the
   // older silent-default "messages" channel is replaced.
-  const val CHANNEL_ID = "messages_chirp"
-  private const val OLD_CHANNEL_ID = "messages"
+  const val CHANNEL_ID = "messages_loud"
+  private val OLD_CHANNEL_IDS = listOf("messages", "messages_chirp")
   const val ACTION_REPLY = "expo.modules.incomingcall.REPLY"
   const val ACTION_READ = "expo.modules.incomingcall.READ"
   const val EXTRA_CONVERSATION = "timbaConversation"
@@ -45,7 +45,7 @@ object MessageNotifier {
 
   private fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT < 26 || manager(context).getNotificationChannel(CHANNEL_ID) != null) return
-    manager(context).deleteNotificationChannel(OLD_CHANNEL_ID)
+    OLD_CHANNEL_IDS.forEach { manager(context).deleteNotificationChannel(it) }
     val sound = android.media.AudioAttributes.Builder()
       .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
       .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)

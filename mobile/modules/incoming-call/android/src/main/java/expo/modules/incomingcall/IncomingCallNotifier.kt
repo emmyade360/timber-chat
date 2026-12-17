@@ -57,7 +57,9 @@ object IncomingCallNotifier {
   private const val EXTRA_MEDIA = "callMedia"
   private const val EXTRA_CONVERSATION = "callConversation"
   private const val CHANNEL_ID = "incoming_calls"
+  private const val ONGOING_CHANNEL_ID = "ongoing_calls"
   private const val TAG = "incoming-call"
+  private const val ONGOING_TAG = "ongoing-call"
   private const val ACCENT = 0xFF2449D8.toInt()
   private val VIBRATION = longArrayOf(0, 1000, 800)
 
@@ -124,6 +126,37 @@ object IncomingCallNotifier {
     manager(context).cancel(TAG, notificationId(callId))
     val prefs = prefs(context)
     if (prefs.getString("callId", null) == callId) prefs.edit().clear().apply()
+  }
+
+  /** Keeps End, Mute and Speaker available from Android's notification shade. */
+  fun showOngoing(context: Context, callId: String, peer: String, media: String, muted: Boolean, speaker: Boolean) {
+    if (Build.VERSION.SDK_INT >= 33 &&
+      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) return
+    ensureOngoingChannel(context)
+    val nonce = UUID.randomUUID().toString()
+    prefs(context).edit().putString("callId", callId).putString("nonce", nonce).apply()
+    val text = if (media == "video") "Video call with $peer" else "Voice call with $peer"
+    val notification = NotificationCompat.Builder(context, ONGOING_CHANNEL_ID)
+      .setSmallIcon(smallIcon(context))
+      .setColor(ACCENT)
+      .setContentTitle("TimbaChat call")
+      .setContentText(text)
+      .setCategory(NotificationCompat.CATEGORY_CALL)
+      .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setSilent(true)
+      .setContentIntent(callIntent(context, callId, peer, media, "", "show", nonce, 10))
+      .addAction(0, if (muted) "Unmute" else "Mute", callIntent(context, callId, peer, media, "", "mute", nonce, 11))
+      .addAction(0, if (speaker) "Earpiece" else "Speaker", callIntent(context, callId, peer, media, "", "speaker", nonce, 12))
+      .addAction(0, "End", callIntent(context, callId, peer, media, "", "end", nonce, 13))
+      .build()
+    try { manager(context).notify(ONGOING_TAG, notificationId(callId), notification) } catch (error: SecurityException) { }
+  }
+
+  fun cancelOngoing(context: Context, callId: String) {
+    manager(context).cancel(ONGOING_TAG, notificationId(callId))
   }
 
   fun isShowing(context: Context, callId: String): Boolean =
@@ -202,6 +235,18 @@ object IncomingCallNotifier {
     }
     manager.createNotificationChannel(channel)
   }
+
+  private fun ensureOngoingChannel(context: Context) {
+    if (Build.VERSION.SDK_INT < 26 || manager(context).getNotificationChannel(ONGOING_CHANNEL_ID) != null) return
+    val channel = NotificationChannel(ONGOING_CHANNEL_ID, "Active calls", NotificationManager.IMPORTANCE_LOW).apply {
+      description = "Active TimbaChat calls and controls"
+      setSound(null, null)
+      enableVibration(false)
+      lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+    }
+    manager(context).createNotificationChannel(channel)
+  }
+
 
   @SuppressLint("MissingPermission")
   private fun post(context: Context, callId: String, notification: Notification) {
