@@ -291,7 +291,15 @@ export function createCallManager({ chat, session, identity, repo, webrtc, now =
           if (call === target && target.state === "calling") hangUp("unavailable", "unreachable");
         }, UNREACHED_MS);
       } catch (error) {
-        if (call === target) hangUp(deniedAccess(error) ? "unavailable" : "failed", deniedAccess(error) ? "no-permission" : "failed");
+        if (call === target) {
+          const permissionDenied = deniedAccess(error);
+          hangUp(permissionDenied ? "unavailable" : "failed", permissionDenied ? "no-permission" : "failed");
+        }
+        // The call screen needs a rejected start promise so the caller can give
+        // the person an actionable error. The old code converted every startup
+        // failure into a resolved promise, leaving only a briefly-rendered
+        // "Call ended" screen and no recovery path.
+        throw error;
       }
       return target.id;
     },

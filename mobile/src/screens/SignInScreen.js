@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useApp } from "../app/AppContext";
 import { wakeServer } from "../core/wake.js";
-import { askForNotificationsOnce, createChannels, registerDevice } from "../services/push";
 import { Button, MotionView, Screen, T } from "../ui/components";
 import Logo from "../ui/Logo";
 import TreeLoader from "../ui/TreeLoader";
@@ -90,9 +89,6 @@ export default function SignInScreen() {
       if (aborted()) return;
 
       services.client.start();
-      createChannels().catch(() => {});
-      if (signin?.mode !== "login") await askForNotificationsOnce().catch(() => false);
-      registerDevice(services.session).catch(() => {});
       await connected(services.client, SOCKET_WAIT_MS);
       const rest = MIN_SHOW_MS - (Date.now() - shownAt);
       if (rest > 0) await sleep(rest);

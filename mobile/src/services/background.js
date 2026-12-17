@@ -73,7 +73,8 @@ function pushedItem(data) {
   return {
     id: data.id,
     kind: "message",
-    from: data.from,
+    // The push carries it as sender_id: "from" is an FCM reserved key.
+    from: data.sender_id || data.from,
     conversation_id: data.conversation_id,
     created_at: data.created_at,
     envelope_version: Number(data.envelope_version),

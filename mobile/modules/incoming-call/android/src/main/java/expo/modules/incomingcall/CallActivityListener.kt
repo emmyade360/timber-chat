@@ -29,11 +29,11 @@ class CallActivityListener : ReactActivityLifecycleListener {
     }
     val action = IncomingCallNotifier.readAction(activity, intent) ?: return
     IncomingCallNotifier.setShowOverLockScreen(activity, true)
-    // Answer and Decline stop the ringing at once; active-call controls clear the
-    // ongoing notification while JS applies the requested control.
+    // Stop the incoming ringer immediately. Active-call actions stay posted until
+    // JS applies the action and redraws the ongoing notification; canceling those
+    // actions here made the notification disappear when the app was backgrounded.
     when (action.action) {
       "answer", "decline" -> IncomingCallNotifier.cancel(activity, action.callId)
-      "end", "mute", "speaker" -> IncomingCallNotifier.cancelOngoing(activity, action.callId)
     }
     IncomingCallState.post(action)
   }

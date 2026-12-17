@@ -4,6 +4,8 @@ import { createApi, ApiError } from "../src/core/api.js";
 import { createChatClient } from "../src/core/chat.js";
 import { createMemoryRepo } from "../src/core/memoryRepo.js";
 import { wakeServer } from "../src/core/wake.js";
+import { createSession } from "../src/core/session.js";
+import { createMnemonic, identityFromSeed, mnemonicSeed } from "../src/crypto/identity.ts";
 
 const deferred = () => {
   let resolve;
@@ -159,4 +161,42 @@ test("a quick reconnect doesn't re-download the contacts list", async () => {
     await flush();
     assert.equal(contactLoads, 1, "a reconnect within two minutes reuses the list");
   } finally { client.stop(); }
+});
+
+test("a restored session token is used before attempting login", async () => {
+  const identity = identityFromSeed(mnemonicSeed(createMnemonic()));
+  const calls = [];
+  const session = createSession({
+    identity,
+    api: { request: async (...args) => { calls.push(args); return {}; } },
+    restore: async () => ({ token: "cached-token", expiresAt: Date.now() + 60 * 60 * 1000, username: "ada" }),
+    persist: async () => {},
+    clear: async () => {},
+  });
+  assert.equal(await session.currentToken(), "cached-token");
+  assert.equal(calls.length, 0);
+  assert.equal(session.username, "ada");
+});
+
+test("a 401 clears the cached token and silently logs in once", async () => {
+  const identity = identityFromSeed(mnemonicSeed(createMnemonic()));
+  const requests = [];
+  let saved = null;
+  const session = createSession({
+    identity,
+    api: { request: async (path, options = {}) => {
+      requests.push({ path, options });
+      if (path === "/api/messages" && options.token === "cached-token") throw new ApiError(401, "expired");
+      if (path === "/auth/challenge") return { nonce: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", registered: true };
+      if (path === "/auth/login") return { token: "fresh-token", expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(), username: "ada" };
+      return { ok: true };
+    } },
+    restore: async () => ({ token: "cached-token", expiresAt: Date.now() + 60 * 60 * 1000, username: "ada" }),
+    persist: async (value) => { saved = value; },
+    clear: async () => {},
+  });
+  await session.authed("/api/messages");
+  assert.equal(requests.filter(({ path }) => path === "/auth/login").length, 1);
+  assert.equal(saved.token, "fresh-token");
+  assert.equal(requests.at(-1).options.token, "fresh-token");
 });

@@ -228,15 +228,16 @@ export default function CallScreen({ call, minimized, onMinimize, onExpand, mini
   }, []);
 
   // Keep a persistent Android notification with End, Mute and Speaker controls.
+  // Updating the notification must not cancel it first: the native action may
+  // have launched this activity while JS is still starting, and a cancel/repost
+  // gap makes the controls vanish from the shade.
   useEffect(() => {
     const ongoing = !ringingIn && call.state !== "ended";
-    if (ongoing) {
-      incomingCall.showOngoingCallNotification(call.id, call.peer.username, call.media, call.muted, call.speaker);
-    } else {
-      incomingCall.cancelOngoingCallNotification(call.id);
-    }
-    return () => incomingCall.cancelOngoingCallNotification(call.id);
+    if (ongoing) incomingCall.showOngoingCallNotification(call.id, call.peer.username, call.media, call.muted, call.speaker);
+    else incomingCall.cancelOngoingCallNotification(call.id);
   }, [call.id, call.peer.username, call.media, call.muted, call.speaker, call.state, ringingIn]);
+
+  useEffect(() => () => incomingCall.cancelOngoingCallNotification(call.id), [call.id]);
 
   // Shown over the lock screen only while a call is up.
   useEffect(() => {

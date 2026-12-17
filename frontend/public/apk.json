@@ -1,7 +1,7 @@
 {
-  "version": "1.0.10",
-  "size": 44034174,
-  "sha256": "6d4c842793c261d77dfa4d3813e2ed87bc2a5aa99e9e6dfad1537535bc03aa9c",
-  "published": "2026-12-17T10:05:11.079Z",
-  "notes": "TimbaChat branding and timbachat links"
+  "version": "1.0.12",
+  "size": 44044770,
+  "sha256": "d74148729f774be832c801c536e3c12ae8a427a12c946c872957b2d4b12fc6d7",
+  "published": "2026-12-17T14:54:31.070Z",
+  "notes": "Faster offline startup, persisted sessions, and improved connection recovery"
 }

@@ -160,8 +160,10 @@ export function LinkRow({ icon, title, summary, onPress, first, danger, right })
 }
 
 export function ConnectionDot({ status }) {
-  return <View accessible accessibilityLabel={status === "online" ? "Connected" : "Connecting"} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: status === "online" ? colors.online : "#D39B16" }} />
+  const label = status === "online" ? "Connected" : status === "connecting" ? "Connecting" : "Offline";
+  const color = status === "online" ? colors.online : status === "connecting" ? "#D39B16" : colors.faint;
+  return <View accessible accessibilityLabel={label} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color }} />
   </View>;
 }
 

@@ -15,6 +15,7 @@ import { callAudio } from "../services/callAudio.js";
 import { clearMe } from "../services/me.js";
 import { sounds } from "../services/sounds.js";
 import { unregisterDevice } from "../services/push.js";
+import { startSession } from "../services/startSession.js";
 import { API_URL, WS_URL } from "./config.js";
 
 export { API_URL };
@@ -112,13 +113,14 @@ export function AppProvider({ children }) {
         if (callAction) {
           setPhase("main");
           services.current.client.start();
+          startSession(services.current);
           handleCallAction(callAction);
           return;
         }
         if (loaded?.registered) {
-          // The loading screen signs in and connects; the chats open when ready.
-          setSignin({ mode: "login" });
-          setPhase("signin");
+          setPhase("main");
+          services.current.client.start();
+          startSession(services.current);
         } else {
           setPhase("welcome");
         }
@@ -185,6 +187,7 @@ export function AppProvider({ children }) {
       await markRegistered(username);
       setAccount((current) => ({ ...current, username, registered: true }));
       setPhase("main");
+      startSession(services.current, { firstRun: true });
     },
     signInRefused(kind, message) {
       setNotice(message);
@@ -199,6 +202,7 @@ export function AppProvider({ children }) {
     /** The server is asleep: open chats from this phone and keep trying in the background. */
     readOffline() {
       services.current?.client.start();
+      startSession(services.current);
       setPhase("main");
     },
     retrySignIn() {

@@ -157,7 +157,7 @@ export default function MainNavigator() {
   // Rendered once, above every screen, so it survives navigation while minimised.
   // A new call always opens full screen.
   const callLayer = call ? (
-    <View style={[StyleSheet.absoluteFill, styles.callLayer]} pointerEvents="box-none">
+    <View style={[StyleSheet.absoluteFill, styles.callLayer]} pointerEvents="box-none" collapsable={false}>
       <CallScreen call={call} minimized={call.id === minimizedId} onMinimize={() => setMinimizedId(call.id)} onExpand={() => setMinimizedId(null)} minimizeSignal={minimizeSignal} />
     </View>
   ) : null;

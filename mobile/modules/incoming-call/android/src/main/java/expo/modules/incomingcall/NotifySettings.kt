@@ -30,7 +30,8 @@ object NotifySettings {
 
 // Plain one-line notifications: contact requests, and calls when ringing is off.
 object SimpleNotifier {
-  private const val CHANNEL_ID = "requests"
+  // Versioned because Android freezes a channel's importance after creation.
+  private const val CHANNEL_ID = "requests_v2"
   private const val ACTIVITY_CHANNEL_ID = "activities"
   private const val ACCENT = 0xFF2449D8.toInt()
   const val TARGET_PEOPLE = "people"
@@ -76,7 +77,18 @@ object SimpleNotifier {
     ) return
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) == null) {
-      manager.createNotificationChannel(NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT))
+      val importance = if (channelId == CHANNEL_ID) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
+      val channel = NotificationChannel(channelId, channelName, importance).apply {
+        if (channelId == CHANNEL_ID) {
+          enableVibration(true)
+          vibrationPattern = longArrayOf(0, 180, 120, 180)
+          setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION), android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build())
+        }
+      }
+      manager.createNotificationChannel(channel)
     }
     val launch = (context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent())
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)

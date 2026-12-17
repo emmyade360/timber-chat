@@ -5,7 +5,7 @@ import * as SecureStore from "expo-secure-store";
 import { bytesToHex, hexToBytes } from "../crypto/bytes.ts";
 import { createMnemonic, identityFromSeed, isValidMnemonic, mnemonicSeed, normalizeMnemonic } from "../crypto/identity.ts";
 
-const KEY = { phrase: "tc_phrase", seed: "tc_seed", username: "tc_username", registered: "tc_registered", backedUp: "tc_backed_up" };
+const KEY = { phrase: "tc_phrase", seed: "tc_seed", username: "tc_username", registered: "tc_registered", backedUp: "tc_backed_up", session: "tc_session" };
 const get = (key) => SecureStore.getItemAsync(key);
 const set = (key, value) => SecureStore.setItemAsync(key, value);
 
@@ -13,7 +13,9 @@ const set = (key, value) => SecureStore.setItemAsync(key, value);
 const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 60));
 
 export async function loadAccount() {
-  const [phrase, seed, username, registered, backedUp] = await Promise.all(Object.values(KEY).map(get));
+  const [phrase, seed, username, registered, backedUp] = await Promise.all([
+    get(KEY.phrase), get(KEY.seed), get(KEY.username), get(KEY.registered), get(KEY.backedUp),
+  ]);
   if (!phrase || !seed) return null;
   return {
     phrase,
@@ -23,6 +25,21 @@ export async function loadAccount() {
     backedUp: backedUp === "1",
   };
 }
+
+export async function loadSession() {
+  const raw = await get(KEY.session);
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw);
+    if (!value?.token || !Number.isFinite(value.expiresAt)) return null;
+    return { token: value.token, expiresAt: value.expiresAt, username: value.username || null };
+  } catch {
+    return null;
+  }
+}
+
+export const saveSession = (value) => set(KEY.session, JSON.stringify(value));
+export const clearSession = () => SecureStore.deleteItemAsync(KEY.session);
 
 async function store(phrase) {
   await nextFrame();
