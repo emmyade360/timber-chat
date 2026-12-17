@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, TextInput, View } from "react-native";
+import * as Linking from "expo-linking";
 import { useApp, useClientEvents } from "../app/AppContext";
 import { Avatar, Button, ConnectionDot, Screen, T } from "../ui/components";
 import Icon, { Ticks } from "../ui/Icon";
 import { colors, fonts, formatTime } from "../ui/theme";
 import ReachCard from "./ReachCard";
 
-export default function ChatsScreen({ onOpen, onFindPeople, onSearchMessages, onNewGroup, requestCount }) {
+export default function ChatsScreen({ onOpen, onFindPeople, onSearchMessages, onNewGroup, requestCount, update }) {
   const { services } = useApp();
   const version = useClientEvents(["messages", "contacts", "groups"]);
   useClientEvents(["status"]);
@@ -40,9 +41,20 @@ export default function ChatsScreen({ onOpen, onFindPeople, onSearchMessages, on
           </Pressable>
         </View>
       </View>
+      {update ? (
+        <Pressable style={styles.updateCard} onPress={() => Linking.openURL(update.url).catch(() => {})} accessibilityRole="button"
+          accessibilityLabel={`TimberChat ${update.version} is available. Open download page`}>
+          <View style={styles.updateIcon}><Icon name="download" size={16} color="#FFFFFF" /></View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T weight="semibold" style={{ fontSize: 14 }}>TimberChat {update.version} is available</T>
+            <T style={{ fontSize: 12.5, color: colors.muted }}>Tap to download it from the TimberChat site.</T>
+          </View>
+          <Icon name="chevron" size={16} color={colors.muted} />
+        </Pressable>
+      ) : null}
       <FlatList
         data={filtered}
-        keyExtractor={(row) => row.contact.id}
+        keyExtractor={(row) => row.group?.id || row.contact.id}
         contentContainerStyle={filtered.length ? styles.list : styles.emptyWrap}
         ListHeaderComponent={<>
           <ReachCard />
@@ -126,4 +138,6 @@ const styles = StyleSheet.create({
   fab: { width: 58, height: 58, borderRadius: 29, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
   fabSecond: { width: 50, height: 50, borderRadius: 25, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   groupDot: { position: "absolute", right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.ground },
+  updateCard: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 16, marginBottom: 10, padding: 12, borderRadius: 16, backgroundColor: colors.accentSoft },
+  updateIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent },
 });

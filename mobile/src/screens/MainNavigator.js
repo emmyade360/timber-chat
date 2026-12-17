@@ -1,12 +1,14 @@
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef, useState } from "react";
 import * as Linking from "expo-linking";
+import Constants from "expo-constants";
 import { AppState, BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { incomingCall } from "../../modules/incoming-call";
 import { useApp, useCall, useClientEvents } from "../app/AppContext";
 import { useAppLock } from "../services/appLock";
 import { inviteCodeFrom } from "../services/links";
+import { checkForUpdate } from "../services/updates";
 import { conversationFrom } from "../services/push";
 import { MotionView, T } from "../ui/components";
 import Icon from "../ui/Icon";
@@ -38,12 +40,24 @@ export default function MainNavigator() {
   // The id of the call tucked into the floating mini window, if any.
   const [minimizedId, setMinimizedId] = useState(null);
   const [minimizeSignal, setMinimizeSignal] = useState(0);
+  const [update, setUpdate] = useState(null);
   const insets = useSafeAreaInsets();
   const lock = useAppLock();
   const showLock = !lock.ready || lock.locked;
   useClientEvents(["requests"]);
   const requestCount = services?.client.requests.received.length || 0;
   const handled = useRef(null);
+  const installedVersion = Constants.expoConfig?.version || "0.0.0";
+
+  useEffect(() => {
+    let active = true;
+    const check = () => checkForUpdate(installedVersion).then((found) => {
+      if (active && found) setUpdate(found);
+    });
+    check();
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") check(); });
+    return () => { active = false; sub.remove(); };
+  }, [installedVersion]);
 
   const push = (screen) => setStack((current) => [...current, screen]);
   const pop = () => setStack((current) => (current.length > 1 ? current.slice(0, -1) : current));
@@ -186,7 +200,7 @@ export default function MainNavigator() {
     <View key="tabs" style={{ flex: 1 }}>
       <MotionView key={tab}>
         {tab === "chats" ? <ChatsScreen onOpen={openChat} onFindPeople={openPeople} onSearchMessages={() => push({ name: "search" })}
-          onNewGroup={() => setStack([{ name: "tabs" }, { name: "newGroup" }])} requestCount={requestCount} /> : null}
+          onNewGroup={() => setStack([{ name: "tabs" }, { name: "newGroup" }])} requestCount={requestCount} update={update} /> : null}
         {tab === "explore" ? <ExploreScreen /> : null}
         {tab === "profile" ? <ProfileScreen onPage={(page) => push({ name: "page", page })} onPhrase={() => push({ name: "phrase" })} onStarred={() => push({ name: "starred" })} /> : null}
       </MotionView>
