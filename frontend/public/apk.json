@@ -1,7 +1,7 @@
 {
-  "version": "1.0.9",
-  "size": 44034082,
-  "sha256": "efbf1b5802aadc909768ccdba32a5a3744745364fb16b379ac8c170976b60173",
-  "published": "2026-12-17T09:15:54.173Z",
-  "notes": "Closed-app update notifications and notification settings"
+  "version": "1.0.10",
+  "size": 44034174,
+  "sha256": "6d4c842793c261d77dfa4d3813e2ed87bc2a5aa99e9e6dfad1537535bc03aa9c",
+  "published": "2026-12-17T10:05:11.079Z",
+  "notes": "TimbaChat branding and timbachat links"
 }
