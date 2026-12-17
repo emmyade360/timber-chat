@@ -1,7 +1,7 @@
 {
-  "version": "1.0.4",
-  "size": 43908682,
-  "sha256": "8f1abf1ed82f76a87619ad3315e75a7a3a175ced04113018bc6a24ed6ab4a9a4",
-  "published": "2026-12-17T01:18:14.494Z",
-  "notes": "Calls show their controls again, smoother call transitions, and new message sounds."
+  "version": "1.0.5",
+  "size": 43909638,
+  "sha256": "beef17c81dcff4380190adb67c951b550e0e33e6c17d1602add2bd0c236a16e2",
+  "published": "2026-12-17T02:44:11.425Z",
+  "notes": "Security fixes, Ringing when their phone rings, and private sign-out."
 }
