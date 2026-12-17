@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, Animated, AppState, Easing, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, AppState, Easing, Keyboard, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { RTCView } from "react-native-webrtc";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { incomingCall } from "../../modules/incoming-call";
@@ -27,6 +28,53 @@ const duration = (ms) => {
   const s = String(seconds % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 };
+
+/** Whether Android's "remove animations" setting is on. */
+function useReduceMotion() {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((on) => { if (active) setReduce(on); }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduce);
+    return () => { active = false; sub.remove(); };
+  }, []);
+  return reduce;
+}
+
+const ENTER_MS = 280;
+const LEAVE_MS = 200;
+
+/**
+ * Animates a call view in when it mounts and out on request. Video is drawn on
+ * separate Android surfaces that don't fade with the view, so `settled` says
+ * when it's safe to show them.
+ */
+function useEntrance(reduce) {
+  const [progress] = useState(() => new Animated.Value(0));
+  const [phase, setPhase] = useState("entering"); // entering | settled | leaving
+  const leaving = useRef(false);
+  useEffect(() => {
+    if (reduce) {
+      progress.setValue(1);
+      return undefined;
+    }
+    const animation = Animated.timing(progress, { toValue: 1, duration: ENTER_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    animation.start(({ finished }) => { if (finished) setPhase((p) => (p === "entering" ? "settled" : p)); });
+    return () => animation.stop();
+  }, [progress, reduce]);
+  const leave = (done) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setPhase("leaving");
+    if (reduce) {
+      done();
+      return;
+    }
+    Animated.timing(progress, { toValue: 0, duration: LEAVE_MS, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => done());
+  };
+  const settled = phase === "settled" || (reduce && phase !== "leaving");
+  return { progress, settled, leave };
+}
 
 /** One round control with a short label under it. */
 function Control({ icon, label, onPress, active, disabled, danger, accept, size = 56 }) {
@@ -72,8 +120,13 @@ const EDGE = 12;
  * The minimised call: a small card over the app that can be dragged and snaps to
  * the left or right edge. Tap to go back to the call; End is always one tap away.
  */
-function MiniCall({ call, status, video, videoUrl, onExpand, onEnd, onMute }) {
+function MiniCall({ call, status, video, videoUrl, onExpand, onEnd, onMute, reduce, closing, onClosed }) {
   const { width, height } = useWindowDimensions();
+  const { progress, settled, leave } = useEntrance(reduce);
+  useEffect(() => {
+    if (closing) leave(onClosed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closing]);
   const insets = useSafeAreaInsets();
   const size = video ? MINI_VIDEO : MINI_VOICE;
   const top = insets.top + 76;
@@ -91,7 +144,7 @@ function MiniCall({ call, status, video, videoUrl, onExpand, onEnd, onMute }) {
       onPanResponderRelease: (_, g) => {
         if (Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) {
           position.setValue(start);
-          onExpand();
+          leave(onExpand);
           return;
         }
         const x = start.x + g.dx + size.width / 2 < width / 2 ? EDGE : width - size.width - EDGE;
@@ -99,16 +152,22 @@ function MiniCall({ call, status, video, videoUrl, onExpand, onEnd, onMute }) {
         Animated.spring(position, { toValue: { x, y }, friction: 7, useNativeDriver: false }).start();
       },
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position, size.width, width, top, bottom, onExpand]);
 
   const ended = call.state === "ended";
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      {/* Dragging moves the outer view (JS-driven); the inner one fades and scales (native-driven). */}
       <Animated.View {...responder.panHandlers} accessibilityRole="button" accessibilityLabel={`Call with ${call.peer.username}, ${status}. Tap to open`}
-        style={[video ? styles.miniVideo : styles.miniVoice, size, { transform: position.getTranslateTransform() }]}>
+        style={[styles.miniDrag, size, { transform: position.getTranslateTransform() }]}>
+        <Animated.View style={[video ? styles.miniVideo : styles.miniVoice, {
+          opacity: progress,
+          transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) }],
+        }]}>
         {video ? (
           <>
-            {videoUrl && !ended ? <RTCView streamURL={videoUrl} objectFit="cover" zOrder={1} style={StyleSheet.absoluteFill} /> : (
+            {videoUrl && !ended && settled ? <RTCView streamURL={videoUrl} objectFit="cover" zOrder={1} style={StyleSheet.absoluteFill} /> : (
               <View style={styles.miniVideoEmpty}><Avatar name={call.peer.username} size={52} /></View>
             )}
             <View style={styles.miniVideoBar}>
@@ -140,22 +199,32 @@ function MiniCall({ call, status, video, videoUrl, onExpand, onEnd, onMute }) {
             ) : null}
           </>
         )}
+        </Animated.View>
       </Animated.View>
     </View>
   );
 }
 
-export default function CallScreen({ call, minimized, onMinimize, onExpand }) {
+export default function CallScreen({ call, minimized, onMinimize, onExpand, minimizeSignal = 0 }) {
   const { services } = useApp();
   const calls = services.calls;
   const [now, setNow] = useState(Date.now);
   const [speaker, setSpeaker] = useState(() => (callAudio.isSpeakerOn() || call.media === "video"));
   const [swapped, setSwapped] = useState(false);
   const [chrome, setChrome] = useState(true);
+  // Set a moment after the call ends: the view fades out, then the call is dismissed.
+  const [closing, setClosing] = useState(false);
   const ringingIn = call.direction === "incoming" && call.state === "ringing";
   const outgoingWait = call.direction === "outgoing" && (call.state === "calling" || call.state === "ringing");
   const live = call.state === "connecting" || call.state === "active";
   const video = call.media === "video";
+  const reduce = useReduceMotion();
+  const showMini = minimized && !ringingIn;
+
+  // A call takes the screen: put the keyboard away.
+  useEffect(() => {
+    Keyboard.dismiss();
+  }, []);
 
   // Shown over the lock screen only while a call is up.
   useEffect(() => {
@@ -200,7 +269,7 @@ export default function CallScreen({ call, minimized, onMinimize, onExpand }) {
     callAudio.stop();
     incomingCall.cancel(call.id);
     incomingCall.setShowOverLockScreen(false);
-    const timer = setTimeout(() => calls.dismiss(), call.reason === "no-permission" ? 4500 : 1800);
+    const timer = setTimeout(() => setClosing(true), call.reason === "no-permission" ? 4500 : 1800);
     return () => clearTimeout(timer);
   }, [call.state, call.reason, call.id, calls]);
 
@@ -235,12 +304,38 @@ export default function CallScreen({ call, minimized, onMinimize, onExpand }) {
     setSpeaker(!speaker);
   };
 
-  if (minimized && !ringingIn) {
+  if (showMini) {
     return (
-      <MiniCall call={call} status={status} video={video} videoUrl={remoteVideo ? remoteUrl : selfVisible ? localUrl : null}
+      <MiniCall key="mini" call={call} status={status} video={video} videoUrl={remoteVideo ? remoteUrl : selfVisible ? localUrl : null}
+        reduce={reduce} closing={closing} onClosed={() => calls.dismiss()}
         onExpand={onExpand} onEnd={() => calls.hangUp()} onMute={() => calls.setMuted(!call.muted)} />
     );
   }
+  return (
+    <FullCall key="full" call={call} status={status} video={video} reduce={reduce} closing={closing} onClosed={() => calls.dismiss()}
+      ringingIn={ringingIn} outgoingWait={outgoingWait} live={live} remoteVideo={remoteVideo} remoteUrl={remoteUrl} localUrl={localUrl}
+      selfVisible={selfVisible} speaker={speaker} onSpeaker={toggleSpeaker} chrome={chrome} setChrome={setChrome}
+      swapped={swapped} setSwapped={setSwapped} onMinimize={onMinimize} minimizeSignal={minimizeSignal} calls={calls} />
+  );
+}
+
+/** The call on the whole screen: who, how long, and every control in one card. */
+function FullCall({
+  call, status, video, reduce, closing, onClosed, ringingIn, outgoingWait, live, remoteVideo, remoteUrl, localUrl, selfVisible,
+  speaker, onSpeaker, chrome, setChrome, swapped, setSwapped, onMinimize, minimizeSignal, calls,
+}) {
+  const { progress, settled, leave } = useEntrance(reduce);
+  useEffect(() => {
+    if (closing) leave(onClosed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closing]);
+  // The phone's Back button minimises with the same animation as the button.
+  const firstSignal = useRef(minimizeSignal);
+  useEffect(() => {
+    if (minimizeSignal !== firstSignal.current) leave(onMinimize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [minimizeSignal]);
+  const toggleSpeaker = onSpeaker;
 
   // Video: the other person fills the screen and you sit in a small box (tap it to swap).
   const bigUrl = remoteVideo ? (swapped && selfVisible ? localUrl : remoteUrl) : selfVisible ? localUrl : null;
@@ -248,10 +343,12 @@ export default function CallScreen({ call, minimized, onMinimize, onExpand }) {
   const bigIsSelf = bigUrl === localUrl;
   const showChrome = !remoteVideo || chrome;
   const canMinimize = !ringingIn && call.state !== "ended";
+  const rise = progress.interpolate({ inputRange: [0, 1], outputRange: [56, 0] });
 
   return (
-    <View style={styles.root}>
-      {bigUrl ? <RTCView streamURL={bigUrl} objectFit="cover" mirror={bigIsSelf} style={StyleSheet.absoluteFill} /> : null}
+    <Animated.View style={[styles.root, { opacity: progress, transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }]}>
+      <StatusBar style="light" />
+      {bigUrl && settled ? <RTCView streamURL={bigUrl} objectFit="cover" mirror={bigIsSelf} style={StyleSheet.absoluteFill} /> : null}
       {video && !remoteVideo ? <View style={styles.scrim} /> : null}
       <Pressable style={StyleSheet.absoluteFill} onPress={() => setChrome(!chrome)} disabled={!remoteVideo} accessible={false} />
 
@@ -259,15 +356,15 @@ export default function CallScreen({ call, minimized, onMinimize, onExpand }) {
         {showChrome ? (
           <View style={styles.topBar} pointerEvents="box-none">
             {canMinimize ? (
-              <Pressable onPress={onMinimize} accessibilityRole="button" accessibilityLabel="Minimise call" hitSlop={6} style={styles.topButton}>
+              <Pressable onPress={() => leave(onMinimize)} accessibilityRole="button" accessibilityLabel="Minimise call" hitSlop={6} style={styles.topButton}>
                 <Icon name="minimize" size={22} color="#FFFFFF" strokeWidth={2.2} />
               </Pressable>
-            ) : <View style={styles.topButton} />}
+            ) : <View style={styles.topSpacer} />}
             <View style={styles.secure}>
               <Icon name="lock" size={12} color={colors.nightSoft} />
               <T style={styles.secureText}>End-to-end encrypted</T>
             </View>
-            <View style={styles.topButton} />
+            <View style={styles.topSpacer} />
           </View>
         ) : null}
 
@@ -292,14 +389,14 @@ export default function CallScreen({ call, minimized, onMinimize, onExpand }) {
         <View style={{ flex: 1 }} pointerEvents="none" />
 
         {ringingIn ? (
-          <View style={styles.answerRow}>
+          <Animated.View style={[styles.answerRow, { transform: [{ translateY: rise }] }]}>
             <Control icon="hangup" label="Decline" danger size={70} onPress={() => calls.decline()} />
             <Control icon={video ? "video" : "phone"} label="Accept" accept size={70} onPress={() => calls.answer()} />
-          </View>
+          </Animated.View>
         ) : null}
 
         {(outgoingWait || live) && showChrome ? (
-          <View style={styles.panel}>
+          <Animated.View style={[styles.panel, { transform: [{ translateY: rise }] }]}>
             <Control icon="speaker" label="Speaker" active={speaker} onPress={toggleSpeaker} />
             <Control icon={call.muted ? "micOff" : "mic"} label={call.muted ? "Unmute" : "Mute"} active={call.muted} onPress={() => calls.setMuted(!call.muted)} />
             {video ? (
@@ -309,24 +406,25 @@ export default function CallScreen({ call, minimized, onMinimize, onExpand }) {
               </>
             ) : null}
             <Control icon="hangup" label="End" danger onPress={() => calls.hangUp()} />
-          </View>
+          </Animated.View>
         ) : null}
       </SafeAreaView>
 
-      {smallUrl ? (
+      {smallUrl && settled ? (
         <Pressable onPress={() => setSwapped(!swapped)} accessibilityRole="button" accessibilityLabel="Swap videos" style={styles.selfView}>
-          <RTCView streamURL={smallUrl} objectFit="cover" mirror={smallUrl === localUrl} zOrder={1} style={StyleSheet.absoluteFill} />
+          <RTCView streamURL={smallUrl} objectFit="cover" mirror={smallUrl === localUrl} zOrder={1} style={styles.selfVideo} />
         </Pressable>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.night, zIndex: 50 },
-  scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(11,18,54,0.55)" },
+  root: { ...StyleSheet.absoluteFill, backgroundColor: colors.night, zIndex: 50 },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(11,18,54,0.55)" },
   overlay: { flex: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  topSpacer: { width: 44, height: 44 },
   topButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(11,18,54,0.35)" },
   secure: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(11,18,54,0.45)" },
   secureText: { color: colors.nightSoft, fontSize: 12 },
@@ -349,13 +447,17 @@ const styles = StyleSheet.create({
   controlDanger: { backgroundColor: colors.danger },
   controlAccept: { backgroundColor: colors.online },
   controlLabel: { color: "#FFFFFF", fontSize: 11 },
-  selfView: { position: "absolute", top: 108, right: 16, width: 108, height: 156, borderRadius: 18, overflow: "hidden", borderWidth: 2, borderColor: "rgba(255,255,255,0.85)", backgroundColor: colors.ink, zIndex: 3 },
+  // Android draws video on its own surface, which ignores rounded clipping, so the
+  // video sits inside the frame (selfVideo) and the corners stay small.
+  selfView: { position: "absolute", top: 108, right: 16, width: 108, height: 156, borderRadius: 6, borderWidth: 2, borderColor: "#FFFFFF", backgroundColor: colors.ink, zIndex: 3 },
+  selfVideo: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   // Minimised
+  miniDrag: { position: "absolute", left: 0, top: 0 },
   miniVoice: {
-    position: "absolute", left: 0, top: 0, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 12, paddingRight: 10,
+    flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 12, paddingRight: 10,
     borderRadius: 32, backgroundColor: colors.night, borderWidth: 1, borderColor: colors.nightDim, elevation: 8,
   },
-  miniVideo: { position: "absolute", left: 0, top: 0, borderRadius: 14, overflow: "hidden", backgroundColor: colors.night, borderWidth: 2, borderColor: "#FFFFFF", elevation: 8 },
+  miniVideo: { flex: 1, borderRadius: 14, overflow: "hidden", backgroundColor: colors.night, borderWidth: 2, borderColor: "#FFFFFF", elevation: 8 },
   miniVideoEmpty: { flex: 1, alignItems: "center", justifyContent: "center" },
   miniVideoBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingVertical: 6, paddingHorizontal: 8, backgroundColor: "rgba(11,18,54,0.6)" },
   miniTime: { color: colors.nightSoft, fontSize: 12, fontVariant: ["tabular-nums"] },

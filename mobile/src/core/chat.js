@@ -111,6 +111,7 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
   async function processItems(items, ack = "socket") {
     const acks = [];
     const changed = new Set();
+    const received = new Set(); // conversations with a message stored for the first time
     for (const item of items) {
       if (item.kind === "read") {
         repo.markRead(item.message_ids).forEach((conversation) => changed.add(conversation));
@@ -144,7 +145,7 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
       } catch {
         messageStatus = "undecryptable";
       }
-      repo.addMessage({
+      const fresh = repo.addMessage({
         id: item.id,
         client_id: item.client_id || null,
         conversation_id: item.conversation_id,
@@ -155,6 +156,7 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
         status: messageStatus,
       });
       changed.add(item.conversation_id);
+      if (fresh) received.add(item.conversation_id);
       acks.push(item.id);
     }
     // Stored first, acknowledged second: a crash in between just re-delivers.
@@ -165,6 +167,7 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     }
     changed.forEach((conversation) => emit("messages", conversation));
     if (changed.size) emit("incoming", [...changed]);
+    if (received.size) emit("received", [...received]);
     return [...changed];
   }
 

@@ -29,6 +29,9 @@ export const incomingCall = {
   setNotifySetting: safe((key, on) => native.setNotifySetting(key, !!on), undefined),
   takeOpenConversation: safe(() => native.takeOpenConversation(), null),
   showMessageNotification: safe((conversationId, title, lines, silent) => native.showMessageNotification(conversationId, title, JSON.stringify(lines), !!silent), undefined),
+  /** Message sounds: "sent" (soft swoosh) or "chirp" (incoming). Silent on silent mode and calls. */
+  playTone: safe((name, volume = 1) => native.playTone(name, volume), undefined),
+  preloadTones: safe(() => native.preloadTones(), undefined),
   cancelMessageNotification: safe((conversationId) => native.cancelMessageNotification(conversationId), undefined),
   addOpenConversationListener: (listener) => {
     if (!native) return { remove() {} };

@@ -29,6 +29,7 @@ export default function MainNavigator() {
   const [tab, setTab] = useState("chats");
   // The id of the call tucked into the floating mini window, if any.
   const [minimizedId, setMinimizedId] = useState(null);
+  const [minimizeSignal, setMinimizeSignal] = useState(0);
   const insets = useSafeAreaInsets();
   useClientEvents(["requests"]);
   const requestCount = services?.client.requests.received.length || 0;
@@ -59,7 +60,7 @@ export default function MainNavigator() {
       const current = services?.calls.current;
       if (current && current.id !== minimizedId) {
         // Back tucks a live call away; a ringing call needs Accept or Decline.
-        if (current.state !== "ringing" || current.direction === "outgoing") setMinimizedId(current.id);
+        if (current.state !== "ringing" || current.direction === "outgoing") setMinimizeSignal((n) => n + 1);
         return true;
       }
       if (stack.length > 1) {
@@ -107,7 +108,7 @@ export default function MainNavigator() {
   // Rendered once, above every screen, so it survives navigation while minimised.
   // A new call always opens full screen.
   const callLayer = call ? (
-    <CallScreen call={call} minimized={call.id === minimizedId} onMinimize={() => setMinimizedId(call.id)} onExpand={() => setMinimizedId(null)} />
+    <CallScreen call={call} minimized={call.id === minimizedId} onMinimize={() => setMinimizedId(call.id)} onExpand={() => setMinimizedId(null)} minimizeSignal={minimizeSignal} />
   ) : null;
   let screen = null;
   if (top.name === "chat") {

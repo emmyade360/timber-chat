@@ -48,7 +48,8 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
     val sender = data["sender"]?.trim()?.take(40)?.ifBlank { null } ?: "Someone"
     // Something shows even if the JS task can't run; it only alerts once. With
     // message notifications off, the task still stores the message, silently.
-    val alerted = NotifySettings.enabled(this, "messages") && !MessageNotifier.isShowing(this, conversationId)
+    // With the app open, the app itself chirps once the message is stored.
+    val alerted = NotifySettings.enabled(this, "messages") && !MessageNotifier.isShowing(this, conversationId) && !inForeground()
     if (alerted) {
       MessageNotifier.show(this, conversationId, sender, listOf(MessageNotifier.Line("New message", System.currentTimeMillis(), false)), silent = false)
     }
@@ -56,6 +57,12 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
     data.forEach { (key, value) -> if (value.length <= 8192) bundle.putString(key, value) }
     bundle.putString("alerted", if (alerted) "1" else "0")
     TimbaTaskService.start(this, "TimbaMessage", bundle)
+  }
+
+  private fun inForeground(): Boolean {
+    val state = android.app.ActivityManager.RunningAppProcessInfo()
+    android.app.ActivityManager.getMyMemoryState(state)
+    return state.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
   }
 
   // A push delayed past the ring window would ring for a call the visitor already gave up on.

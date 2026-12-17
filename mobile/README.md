@@ -32,6 +32,15 @@ video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat
   goes from the outbox on the next connection. Profile > Notifications turns
   messages, message text, contact requests and call ringing on or off (kept
   natively, so they apply with the app closed).
+- **Call screen**: one control card on both sides (Speaker, Mute, End; Camera and
+  Flip on video), animated in and out; minimise (button or Back) leaves a draggable
+  pill (voice) or small video window over the app. Video puts the other person full
+  screen and you in a framed box (tap to swap).
+- **Message sounds**: a soft swoosh when you send and a bird chirp when a message
+  arrives (`modules/incoming-call/.../Tones.kt`, SoundPool). In the background the
+  chirp is the sound of the native `messages_chirp` channel. Both stay quiet on
+  silent or vibrate and during calls. The tones are original, synthesised by
+  `scripts/make-tones.py`.
 - **Explore** (opt-in, 18+): approximate location only (`ACCESS_COARSE_LOCATION`;
   precise and background location are blocked), rounded to ~1 km on the server.
   Swipe right sends a contact request; swipe left hides someone for a week.
@@ -41,6 +50,13 @@ video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat
   wakes the free server, retrying 9 times over about 90 seconds, then signs in by
   signing a one-time challenge with the key. If the server never wakes, it offers
   another try and, for an existing account, reading chats offline.
+
+## Testing on an emulator
+
+`scripts/peer.mjs` is a scripted second phone (headless Chromium with a fake camera
+and microphone) for trying the app against a local relay: it sends a contact
+request to a username, answers calls, and takes `call audio`, `call video`,
+`say <text>`, `hangup` and `quit` on stdin. See the comment at its top.
 
 ## Code
 

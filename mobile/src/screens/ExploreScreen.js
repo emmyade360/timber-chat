@@ -34,9 +34,18 @@ function rememberPass(repo, id) {
   repo.setValue(PASS_KEY, JSON.stringify(Object.fromEntries(entries)));
 }
 
+const LOCATION_TIMEOUT_MS = 15000;
+
+class NoFix extends Error {}
+
+/** The rough area, or NoFix when the phone can't place itself in time (location off, indoors). */
 async function currentSpot() {
   const recent = await Location.getLastKnownPositionAsync({ maxAge: 30 * 60 * 1000 }).catch(() => null);
-  const position = recent || await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
+  let timer;
+  const position = recent || await Promise.race([
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }).catch(() => { throw new NoFix(); }),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new NoFix()), LOCATION_TIMEOUT_MS); }),
+  ]).finally(() => clearTimeout(timer));
   return { lat: position.coords.latitude, lon: position.coords.longitude };
 }
 
@@ -57,8 +66,8 @@ function Intro({ onDone, services }) {
       await services.session.authed("/api/explore", { method: "PUT", body: { ...spot, adult: true } });
       lastSpotAt = Date.now();
       onDone();
-    } catch {
-      setProblem("network");
+    } catch (error) {
+      setProblem(error instanceof NoFix ? "fix" : "network");
     } finally {
       setBusy(false);
     }
@@ -88,6 +97,7 @@ function Intro({ onDone, services }) {
       {problem === "location" ? (
         <PermissionCard icon="pin" title="Location is off" body="Explore needs your approximate location" onPress={turnOn} onClose={() => setProblem(null)} />
       ) : null}
+      {problem === "fix" ? <T style={{ color: colors.danger, textAlign: "center" }}>{"Couldn't find your area. Make sure location is on, then try again."}</T> : null}
       {problem === "network" ? <T style={{ color: colors.danger, textAlign: "center" }}>{"Couldn't turn Explore on. Check your connection and try again."}</T> : null}
       <Button label="Turn on Explore" onPress={turnOn} busy={busy} disabled={!adult} />
     </ScrollView>
@@ -280,7 +290,7 @@ const styles = StyleSheet.create({
   radiusOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, padding: 32 },
   deck: { flex: 1, marginHorizontal: 20, marginTop: 8 },
-  card: { ...StyleSheet.absoluteFillObject, borderRadius: 28, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, overflow: "hidden" },
+  card: { ...StyleSheet.absoluteFill, borderRadius: 28, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, overflow: "hidden" },
   behind: { transform: [{ scale: 0.95 }, { translateY: 14 }], opacity: 0.7 },
   cardInner: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, gap: 12 },
   name: { fontSize: 26, marginTop: 8 },

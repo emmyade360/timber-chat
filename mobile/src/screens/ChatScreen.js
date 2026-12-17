@@ -7,6 +7,7 @@ import { useApp, useClientEvents } from "../app/AppContext";
 import { MAX_MESSAGE_CHARS } from "../core/chat.js";
 import { incomingCall } from "../../modules/incoming-call";
 import { setOpenConversation } from "../services/push";
+import { sounds } from "../services/sounds";
 import { Avatar, ConnectionDot, IconButton, T } from "../ui/components";
 import Icon, { Ticks } from "../ui/Icon";
 import { colors, fonts, lastSeenText } from "../ui/theme";
@@ -66,6 +67,7 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
     if (!body || !contact || contact.removed) return;
     try {
       services.client.sendText(conversationId, body);
+      sounds.sent();
       setText("");
       setError(null);
       Haptics.selectionAsync().catch(() => {});

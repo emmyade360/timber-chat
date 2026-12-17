@@ -49,6 +49,15 @@ class IncomingCallModule : Module() {
       NotifySettings.set(context, key, on)
     }
 
+    /** "sent" or "chirp"; quiet on silent, vibrate and during calls. */
+    Function("playTone") { name: String, volume: Double ->
+      Tones.play(context, name, volume.toFloat())
+    }
+
+    Function("preloadTones") {
+      Tones.preload(context)
+    }
+
     Function("cancelMessageNotification") { conversationId: String ->
       MessageNotifier.cancel(context, conversationId)
     }

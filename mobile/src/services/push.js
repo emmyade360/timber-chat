@@ -1,7 +1,7 @@
 // Push notifications: messages and contact requests while the app is closed.
 // The server sends them only when this phone has no live connection.
 import * as Notifications from "expo-notifications";
-import { AndroidImportance, AndroidNotificationVisibility } from "expo-notifications";
+import { AndroidImportance } from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
@@ -22,12 +22,9 @@ Notifications.setNotificationHandler({
 
 export async function createChannels() {
   if (Platform.OS !== "android") return;
-  await Notifications.setNotificationChannelAsync("messages", {
-    name: "Messages",
-    importance: AndroidImportance.HIGH,
-    vibrationPattern: [0, 200, 120, 200],
-    lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
-  });
+  // Messages use the native "messages_chirp" channel (with the bird chirp); the
+  // older silent-default "messages" channel is retired.
+  await Notifications.deleteNotificationChannelAsync("messages").catch(() => {});
   await Notifications.setNotificationChannelAsync("requests", {
     name: "Contact requests",
     importance: AndroidImportance.DEFAULT,

@@ -20,7 +20,10 @@ import org.json.JSONObject
 object MessageNotifier {
   data class Line(val text: String, val at: Long, val mine: Boolean)
 
-  const val CHANNEL_ID = "messages"
+  // The channel with the chirp. A channel's sound is fixed once created, so the
+  // older silent-default "messages" channel is replaced.
+  const val CHANNEL_ID = "messages_chirp"
+  private const val OLD_CHANNEL_ID = "messages"
   const val ACTION_REPLY = "expo.modules.incomingcall.REPLY"
   const val ACTION_READ = "expo.modules.incomingcall.READ"
   const val EXTRA_CONVERSATION = "timbaConversation"
@@ -42,7 +45,13 @@ object MessageNotifier {
 
   private fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT < 26 || manager(context).getNotificationChannel(CHANNEL_ID) != null) return
+    manager(context).deleteNotificationChannel(OLD_CHANNEL_ID)
+    val sound = android.media.AudioAttributes.Builder()
+      .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+      .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+      .build()
     val channel = NotificationChannel(CHANNEL_ID, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
+      setSound(Tones.channelSound(context), sound)
       enableVibration(true)
       vibrationPattern = longArrayOf(0, 200, 120, 200)
       lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE

@@ -11,6 +11,7 @@ import { sharedRepo as repo } from "../data/sharedRepo.js";
 import { createKeys, loadAccount, markBackedUp, markRegistered, restoreKeys, wipeAccount } from "../data/identityStore.js";
 import { notifyConversation, setLiveServices } from "../services/background.js";
 import { clearMe } from "../services/me.js";
+import { sounds } from "../services/sounds.js";
 import { unregisterDevice } from "../services/push.js";
 import { API_URL, WS_URL } from "./config.js";
 
@@ -39,7 +40,9 @@ export function AppProvider({ children }) {
     });
     logCalls(calls, client, identity);
     // Minimised but still connected: the socket gets the message, so show it here.
+    sounds.preload();
     client.subscribe((type, conversations) => {
+      if (type === "received") sounds.received(conversations);
       if (type !== "incoming" || AppState.currentState === "active") return;
       conversations.forEach((conversation) => notifyConversation(repo(), conversation));
     });

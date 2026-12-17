@@ -80,6 +80,8 @@ export const backgroundTasks = {
     const changed = item
       ? await s.client.ingest([item], { ack: "none" })
       : await s.client.ingest((await s.session.authed("/api/inbox")).items || [], { ack: "http" });
+    // With the app open the chat list updates and the app chirps; no notification.
+    if (live && AppState.currentState === "active") return;
     for (const conversation of new Set([...changed, data.conversation_id])) {
       notifyConversation(s.repo, conversation, { silent: data.alerted === "1" && conversation === data.conversation_id });
     }
