@@ -8,8 +8,6 @@ import "./hero.css";
 const apk = __APK__;
 const link = document.getElementById("apk-link");
 const meta = document.getElementById("apk-meta");
-const notifyForm = document.getElementById("notify-form");
-const notifyStatus = document.getElementById("notify-status");
 
 /** A new version shows a slim bar at the top until it's dismissed; the next version brings it back. */
 const NEW_FOR_DAYS = 30;
@@ -34,7 +32,6 @@ function showUpdate() {
     } catch {}
   });
 }
-
 if (!apk) {
   // No APK published yet: no dead download link.
   link.removeAttribute("href");
@@ -49,26 +46,3 @@ if (!apk) {
   document.getElementById("apk-version").textContent = ` ${apk.version}`;
   showUpdate();
 }
-
-notifyForm?.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = notifyForm.querySelector("button");
-  const data = Object.fromEntries(new FormData(notifyForm));
-  button.disabled = true;
-  notifyStatus.textContent = "Saving…";
-  try {
-    const response = await fetch("/api/subscribe", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || "Please try again.");
-    notifyForm.reset();
-    notifyStatus.textContent = "You’re on the list. We’ll email you when an update ships.";
-  } catch (error) {
-    notifyStatus.textContent = error.message || "Couldn’t save that email. Please try again.";
-  } finally {
-    button.disabled = false;
-  }
-});

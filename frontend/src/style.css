@@ -58,16 +58,6 @@ section { padding-block: 28px; }
 .steps strong { color: var(--ink); }
 .step-n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 800; display: grid; place-items: center; font-size: 0.9rem; }
 
-.notify { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 420px); gap: 18px 36px; align-items: end; padding: 24px; background: var(--night); color: #fff; border-radius: 22px; }
-.notify h2 { margin-bottom: 8px; }
-.notify p { color: var(--night-soft); }
-.notify-form { display: flex; gap: 8px; }
-.notify-form input[type="email"] { min-width: 0; flex: 1; min-height: 44px; padding: 0 14px; border: 1px solid transparent; border-radius: 999px; background: #fff; color: var(--ink); font: inherit; }
-.notify-form .btn { border: 0; cursor: pointer; white-space: nowrap; }
-.notify-form .btn:disabled { opacity: 0.65; cursor: wait; }
-.form-note { grid-column: 2; min-height: 1.5em; font-size: 0.88rem; }
-.trap { position: absolute; left: -10000px; width: 1px; height: 1px; opacity: 0; }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 /* The update bar: one slim line above the header. */
 .update { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 20px; background: var(--night); color: #fff; font-size: 0.92rem; }
@@ -90,8 +80,4 @@ section { padding-block: 28px; }
   .update { padding-left: 14px; font-size: 0.85rem; }
   section { padding-block: 20px; }
   .points li, .steps li { padding: 14px 16px; }
-  .notify { grid-template-columns: 1fr; padding: 20px; }
-  .notify-form { flex-direction: column; }
-  .notify-form .btn { width: 100%; }
-  .form-note { grid-column: auto; }
 }
