@@ -7,7 +7,7 @@
 //   cd ../backend && FIRESTORE_PREFIX=timba_test_device_ ALLOWED_ORIGINS=http://127.0.0.1:5311 cargo run
 //   node scripts/peer.mjs <username-on-the-phone> [--no-answer]
 //
-// Commands on stdin: "call audio", "call video", "say <text>", "hangup", "state", "quit".
+// Commands on stdin: "call audio", "call video", "say <text>", "react <emoji>", "hangup", "state", "quit".
 // The peer's account is deleted on quit.
 import puppeteer from "puppeteer-core";
 import { build } from "esbuild";
@@ -121,6 +121,13 @@ rl.on("line", async (line) => {
         if (contact) window.peer.chat.sendText(contact.conversation_id, body);
       }, text);
       console.log("sent");
+    } else if (cmd === "react") {
+      await page.evaluate((emoji) => {
+        const contact = window.peer.repo.contacts()[0];
+        const messages = window.peer.repo.messages(contact.conversation_id);
+        window.peer.chat.react(contact.conversation_id, messages[messages.length - 1], emoji);
+      }, arg || "\u{1F44D}");
+      console.log("reacted");
     } else if (cmd === "hangup") {
       await page.evaluate(() => window.peer.calls.hangUp());
     } else if (cmd === "state") {

@@ -237,7 +237,7 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
                 <Pressable onLongPress={() => openActions(item)} delayLongPress={250} onPress={item.once && !item.opened && !mine ? openOnce : undefined}
                   accessibilityRole={item.once && !item.opened && !mine ? "button" : "text"}
                   accessibilityLabel={item.once && !item.opened && !mine ? "View once message, tap to open" : undefined}
-                  style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+                  style={[styles.bubble, mine ? styles.mine : styles.theirs, emojis.length > 0 && styles.bubbleReacted]}>
                   {item.forwarded ? (
                     <View style={styles.tag}>
                       <Icon name="forward" size={12} color={mine ? colors.outMeta : colors.muted} />
@@ -267,11 +267,10 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
                   </View>
                 </Pressable>
                 {emojis.length ? (
-                  <Pressable onPress={() => openActions(item)} style={[styles.reactions, mine ? { alignSelf: "flex-end" } : { alignSelf: "flex-start" }]}
-                    accessibilityRole="button" accessibilityLabel={`Reactions: ${emojis.map((r) => r.emoji).join(" ")}`}>
-                    {[...new Set(emojis.map((r) => r.emoji))].map((emoji) => (
-                      <T key={emoji} style={{ fontSize: 13 }}>{emoji}{emojis.filter((r) => r.emoji === emoji).length > 1 ? ` ${emojis.filter((r) => r.emoji === emoji).length}` : ""}</T>
-                    ))}
+                  <Pressable onPress={() => openActions(item)} style={styles.reactions} hitSlop={6}
+                    accessibilityRole="button" accessibilityLabel={`Reacted ${emojis.map((r) => r.emoji).join(" ")}. Tap to change`}>
+                    {[...new Set(emojis.map((r) => r.emoji))].map((emoji) => <T key={emoji} style={styles.reactionEmoji}>{emoji}</T>)}
+                    {emojis.length > 1 ? <T style={styles.reactionCount}>{emojis.length}</T> : null}
                   </Pressable>
                 ) : null}
               </View>
@@ -379,7 +378,14 @@ const styles = StyleSheet.create({
   quote: { borderLeftWidth: 3, paddingLeft: 8, paddingVertical: 3, marginBottom: 3, borderRadius: 4, gap: 1 },
   quoteMine: { borderLeftColor: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.12)" },
   quoteTheirs: { borderLeftColor: colors.accent, backgroundColor: colors.accentSoft },
-  reactions: { flexDirection: "row", gap: 4, marginTop: -6, marginHorizontal: 6, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  bubbleReacted: { paddingBottom: 16 },
+  reactions: {
+    alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 1,
+    marginTop: -13, marginLeft: 10, paddingHorizontal: 5, paddingVertical: 1.5,
+    borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, elevation: 2,
+  },
+  reactionEmoji: { fontSize: 11.5, lineHeight: 15 },
+  reactionCount: { fontSize: 10.5, lineHeight: 15, color: colors.muted, marginLeft: 1 },
   meta: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end" },
   error: { color: colors.danger, fontSize: 13, paddingHorizontal: 20, paddingBottom: 4 },
   callLog: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.field, marginVertical: 4, maxWidth: "90%" },
