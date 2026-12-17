@@ -2,6 +2,14 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.15.0 — 2026-12-17
+
+### Features
+
+- **mobile:** resume chats offline and publish apk (ba0bb33)
+
+Compared with [v2.14.0](../../compare/v2.14.0...v2.15.0).
+
 ## 2.14.0 — 2026-12-17
 
 ### Features
