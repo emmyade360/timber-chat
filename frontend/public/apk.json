@@ -1,7 +1,7 @@
 {
-  "version": "1.0.3",
-  "size": 43888786,
-  "sha256": "f8af5e6c474726df746634fe2ade47aba3b9596eeb1005d03d62a27fba30d02f",
-  "published": "2026-12-16T19:08:23.306Z",
-  "notes": "minimise calls into a floating window, a cleaner call screen, and faster updates."
+  "version": "1.0.4",
+  "size": 43908682,
+  "sha256": "8f1abf1ed82f76a87619ad3315e75a7a3a175ced04113018bc6a24ed6ab4a9a4",
+  "published": "2026-12-17T01:18:14.494Z",
+  "notes": "Calls show their controls again, smoother call transitions, and new message sounds."
 }
