@@ -831,6 +831,17 @@ impl Store {
             .collect())
     }
 
+    /// Every registered token, used only by the protected release-notification job.
+    pub async fn all_device_tokens(&self) -> Result<Vec<String>, ApiError> {
+        Ok(self
+            .fs
+            .query(DEVICES, Vec::new(), QUERY_LIMIT)
+            .await?
+            .iter()
+            .filter_map(|doc| doc.str("token"))
+            .collect())
+    }
+
     pub async fn forget_tokens(&self, tokens: &[String]) -> Result<(), ApiError> {
         let writes = tokens.iter().map(|token| Write::Delete { collection: DEVICES, id: device_id(token) }).collect();
         self.commit_chunked(writes).await

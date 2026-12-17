@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -15,7 +16,7 @@ import androidx.core.content.ContextCompat
 // is closed: messages, message text (preview), contact requests and calls.
 object NotifySettings {
   private const val PREFS = "timba_notify"
-  val KEYS = listOf("messages", "preview", "requests", "calls")
+  val KEYS = listOf("messages", "preview", "requests", "calls", "updates")
 
   fun enabled(context: Context, key: String): Boolean =
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, true)
@@ -41,6 +42,32 @@ object SimpleNotifier {
 
   fun showActivity(context: Context, tag: String, title: String, text: String, target: String) {
     showOnChannel(context, ACTIVITY_CHANNEL_ID, "Chat activity", tag, title, text, target)
+  }
+
+  fun showExternal(context: Context, tag: String, title: String, text: String, url: String) {
+    if (!url.startsWith("https://")) return
+    if (Build.VERSION.SDK_INT >= 33 &&
+      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) return
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(ACTIVITY_CHANNEL_ID) == null) {
+      manager.createNotificationChannel(NotificationChannel(ACTIVITY_CHANNEL_ID, "Chat activity", NotificationManager.IMPORTANCE_DEFAULT))
+    }
+    val open = PendingIntent.getActivity(
+      context,
+      tag.hashCode(),
+      Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val notification = NotificationCompat.Builder(context, ACTIVITY_CHANNEL_ID)
+      .setSmallIcon(IncomingCallNotifier.smallIcon(context))
+      .setColor(ACCENT)
+      .setContentTitle(title)
+      .setContentText(text)
+      .setContentIntent(open)
+      .setAutoCancel(true)
+      .build()
+    try { manager.notify(tag, 0, notification) } catch (error: SecurityException) { }
   }
 
   private fun showOnChannel(context: Context, channelId: String, channelName: String, tag: String, title: String, text: String, target: String) {

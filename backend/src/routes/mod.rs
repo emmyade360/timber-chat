@@ -1,3 +1,4 @@
+pub mod admin;
 pub mod calls;
 pub mod explore;
 pub mod friends;

@@ -55,6 +55,11 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
           SimpleNotifier.TARGET_CHATS,
         )
       }
+      "app-update" -> if (NotifySettings.enabled(this, "updates")) {
+        val version = data["version"]?.trim()?.take(32)?.ifBlank { null } ?: return
+        val url = data["url"]?.trim()?.take(512)?.ifBlank { null } ?: return
+        SimpleNotifier.showExternal(this, "app-update-$version", "TimberChat update available", "Version $version is ready to download", url)
+      }
       else -> super.onMessageReceived(remoteMessage)
     }
   }

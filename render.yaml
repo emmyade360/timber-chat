@@ -23,6 +23,8 @@ services:
       # Firestore and sends push notifications.
       - key: FIREBASE_SERVICE_ACCOUNT
         sync: false
+      - key: UPDATE_NOTIFICATION_SECRET
+        sync: false
       # Collection-name prefix, so TimberChat shares the Firebase project safely.
       - key: FIRESTORE_PREFIX
         value: timba_

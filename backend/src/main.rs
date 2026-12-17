@@ -181,6 +181,7 @@ pub fn build_router(state: AppState) -> Router {
 
     Router::new()
         .route("/health", get(health))
+        .route("/admin/update-notification", post(routes::admin::notify_update))
         .route("/ws", get(ws::websocket_handler))
         .nest("/auth", auth_api)
         .nest("/api", protected_api)

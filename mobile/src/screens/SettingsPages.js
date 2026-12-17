@@ -130,6 +130,7 @@ const NOTIFY_ROWS = [
   { key: "preview", title: "Show message text", on: "The text appears in the notification", off: "Off: it just says \"New message\"" },
   { key: "requests", title: "Contact requests", on: "When someone wants to connect, or accepts", off: "Off: see them in the app" },
   { key: "calls", title: "Calls ring", on: "Full screen with your ringtone", off: "Off: a missed-call notification instead" },
+  { key: "updates", title: "App updates", on: "When a new TimberChat download is ready", off: "Off: check for updates in the app" },
 ];
 
 function NotificationsPage({ onBack }) {

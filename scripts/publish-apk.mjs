@@ -36,3 +36,18 @@ writeFileSync(
   `${JSON.stringify({ version, size: bytes.length, sha256, published: new Date().toISOString(), ...(notes ? { notes } : {}) }, null, 2)}\n`,
 );
 console.log(`Published TimberChat ${version}: ${(bytes.length / 1048576).toFixed(1)} MB, SHA-256 ${sha256}`);
+
+const notificationUrl = process.env.UPDATE_NOTIFICATION_URL;
+const notificationSecret = process.env.UPDATE_NOTIFICATION_SECRET;
+if (notificationUrl && notificationSecret) {
+  const response = await fetch(notificationUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-update-secret": notificationSecret },
+    body: JSON.stringify({ version, url: "https://timbachat.vercel.app/#download" }),
+  });
+  if (!response.ok) throw new Error(`Release notification failed: ${response.status}`);
+  const result = await response.json();
+  console.log(`Release notification sent to ${result.sent} device(s)`);
+} else {
+  console.log("Release notification not sent: set UPDATE_NOTIFICATION_URL and UPDATE_NOTIFICATION_SECRET for the protected FCM fan-out.");
+}

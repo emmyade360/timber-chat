@@ -27,6 +27,7 @@ pub enum Push {
     GroupInvite { group_name: String, by_username: String },
     Call { call_id: String, conversation_id: String, caller: String, media: String },
     CallEnded { call_id: String },
+    AppUpdate { version: String, url: String },
 }
 
 impl Push {
@@ -78,6 +79,11 @@ impl Push {
                 "token": token,
                 "data": { "type": "call-ended", "call_id": call_id },
                 "android": { "priority": "HIGH", "ttl": "45s" },
+            }),
+            Self::AppUpdate { version, url } => json!({
+                "token": token,
+                "data": { "type": "app-update", "version": version, "url": url },
+                "android": { "priority": "HIGH" },
             }),
         }
     }
@@ -214,6 +220,15 @@ mod tests {
         assert!(message.get("notification").is_none());
         assert_eq!(message["data"]["type"], "call");
         assert_eq!(message["android"]["ttl"], "45s");
+    }
+
+    #[test]
+    fn update_pushes_are_data_only_and_carry_the_download_url() {
+        let message = Push::AppUpdate { version: "1.0.9".into(), url: "https://timbachat.vercel.app/#download".into() }.message_for("t");
+        assert!(message.get("notification").is_none());
+        assert_eq!(message["data"]["type"], "app-update");
+        assert_eq!(message["data"]["version"], "1.0.9");
+        assert!(message["data"].as_object().unwrap().values().all(Value::is_string));
     }
 
     #[test]
