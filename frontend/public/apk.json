@@ -1,7 +1,7 @@
 {
-  "version": "1.0.5",
-  "size": 43909638,
-  "sha256": "beef17c81dcff4380190adb67c951b550e0e33e6c17d1602add2bd0c236a16e2",
-  "published": "2026-12-17T02:44:11.425Z",
-  "notes": "Security fixes, Ringing when their phone rings, and private sign-out."
+  "version": "1.0.6",
+  "size": 43934646,
+  "sha256": "5d520b15b2ce6a6e41fca22fd23ddc5ad1380d2a415cebfd291f95a7812872a3",
+  "published": "2026-12-17T06:35:39.565Z",
+  "notes": "Now TimberChat, with an optional 4-digit app lock in Security."
 }
