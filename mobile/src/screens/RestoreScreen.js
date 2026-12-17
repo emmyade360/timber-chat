@@ -1,3 +1,4 @@
+import { usePreventScreenCapture } from "expo-screen-capture";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -8,6 +9,7 @@ import { colors, fonts } from "../ui/theme";
 
 export default function RestoreScreen() {
   const { actions, notice } = useApp();
+  usePreventScreenCapture(); // the phrase is the account: no screenshots or recordings
   const [phrase, setPhrase] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -41,6 +43,9 @@ export default function RestoreScreen() {
           autoCorrect={false}
           autoComplete="off"
           importantForAutofill="no"
+          spellCheck={false}
+          // Tells Android keyboards not to learn or suggest these words.
+          keyboardType="visible-password"
           secureTextEntry={false}
           placeholder="word word word …"
           placeholderTextColor={colors.faint}

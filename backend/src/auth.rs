@@ -48,7 +48,11 @@ const NONCE_BYTES: usize = 32;
 const SESSION_TOKEN_BYTES: usize = 32;
 const KEY_BINDING_DOMAIN: &[u8] = b"timber/key-binding/v1\0";
 const AUTH_ATTEMPTS_PER_MINUTE: usize = 12;
-const GLOBAL_AUTH_ATTEMPTS_PER_MINUTE: usize = 240;
+const CHALLENGES_PER_KEY_PER_MINUTE: usize = 10;
+/// New challenges for keys this process doesn't know yet, across everyone. Only
+/// these cost a database read (and can be made up by the million), so only they
+/// share a budget: a flood of invented keys can't lock known accounts out.
+const UNKNOWN_KEY_CHALLENGES_PER_MINUTE: usize = 120;
 /// Caps on in-memory tables, so unauthenticated callers cannot grow them without bound.
 const MAX_CHALLENGES: usize = 20_000;
 const MAX_SESSIONS: usize = 100_000;
@@ -215,11 +219,15 @@ async fn verify_challenge(state: &AppState, identity_pk: &[u8; 32], signature_b6
 
 const MAX_CACHED_USERNAMES: usize = 50_000;
 
+async fn cached_username(state: &AppState, id: Uuid) -> Option<String> {
+    state.usernames.lock().await.get(&id).cloned()
+}
+
 /// The username for an account id, from memory when possible: saves a Firestore
 /// round trip on each sign-in. Unknown ids are not cached (they may register next).
 async fn username_of(state: &AppState, id: Uuid) -> Result<Option<String>, ApiError> {
-    if let Some(name) = state.usernames.lock().await.get(&id) {
-        return Ok(Some(name.clone()));
+    if let Some(name) = cached_username(state, id).await {
+        return Ok(Some(name));
     }
     let Some(user) = state.store.user(id).await? else { return Ok(None) };
     remember_username(state, id, &user.username).await;
@@ -239,11 +247,11 @@ pub async fn forget_username(state: &AppState, id: Uuid) {
     state.usernames.lock().await.remove(&id);
 }
 
-/// Public keys are public, so verification is limited per key and globally.
+/// Public keys are public, so verification is limited per key. There is no global
+/// limit here: a signature can only be checked against a live challenge, and new
+/// challenges for unknown keys are already capped globally in `challenge`.
 async fn allow_auth_attempt(state: &AppState, identity_pk: &[u8; 32]) -> Result<(), ApiError> {
-    if !state.limits.allow("auth-verify-global", "all", GLOBAL_AUTH_ATTEMPTS_PER_MINUTE, StdDuration::from_secs(60)).await
-        || !state.limits.allow("auth-verify", BASE64.encode(identity_pk), AUTH_ATTEMPTS_PER_MINUTE, StdDuration::from_secs(60)).await
-    {
+    if !state.limits.allow("auth-verify", BASE64.encode(identity_pk), AUTH_ATTEMPTS_PER_MINUTE, StdDuration::from_secs(60)).await {
         return Err(ApiError::TooManyRequests("Too many sign-in attempts. Try again shortly.".into()));
     }
     Ok(())
@@ -309,11 +317,21 @@ pub struct ChallengeResponse {
 
 pub async fn challenge(State(state): State<AppState>, Json(input): Json<ChallengeInput>) -> Result<Json<ChallengeResponse>, ApiError> {
     let identity_pk = decode_key(&input.identity_pk, "identity_pk")?;
-    if !state.limits.allow("challenge-global", "all", 120, StdDuration::from_secs(60)).await
-        || !state.limits.allow("challenge", BASE64.encode(identity_pk), 10, StdDuration::from_secs(60)).await
-    {
-        return Err(ApiError::TooManyRequests("Too many challenge requests. Try again shortly.".into()));
+    let busy = || ApiError::TooManyRequests("Too many challenge requests. Try again shortly.".into());
+    if !state.limits.allow("challenge", BASE64.encode(identity_pk), CHALLENGES_PER_KEY_PER_MINUTE, StdDuration::from_secs(60)).await {
+        return Err(busy());
     }
+    // Known accounts never touch the shared budget, so they can always sign in.
+    let user_id = user_id_for_public_key(&identity_pk);
+    let registered = match cached_username(&state, user_id).await {
+        Some(_) => true,
+        None => {
+            if !state.limits.allow("challenge-unknown", "all", UNKNOWN_KEY_CHALLENGES_PER_MINUTE, StdDuration::from_secs(60)).await {
+                return Err(busy());
+            }
+            username_of(&state, user_id).await?.is_some()
+        }
+    };
 
     let (nonce, expires_at) = {
         let mut challenges = state.auth.challenges.lock().await;
@@ -335,7 +353,6 @@ pub async fn challenge(State(state): State<AppState>, Json(input): Json<Challeng
         }
     };
 
-    let registered = username_of(&state, user_id_for_public_key(&identity_pk)).await?.is_some();
     Ok(Json(ChallengeResponse { nonce: BASE64.encode(&nonce), expires_at, registered }))
 }
 

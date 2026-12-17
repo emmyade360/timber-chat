@@ -143,6 +143,13 @@ fn device_id(token: &str) -> String {
     digest.iter().take(16).map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// An inbox document id this recipient may delete: exactly `<recipient>_<uuid>`.
+/// Ids become Firestore document paths, so nothing else (no `/`, no `..`) gets through.
+fn is_own_item(recipient: Uuid, id: &str) -> bool {
+    id.split_once('_').is_some_and(|(owner, item)| owner.parse::<Uuid>().ok() == Some(recipient) && item.parse::<Uuid>().is_ok())
+        && id.len() == 73
+}
+
 /// One item waiting in somebody's inbox.
 #[derive(Clone, Debug, Serialize)]
 pub struct InboxItem {
@@ -610,10 +617,9 @@ impl Store {
 
     /// Deletes acknowledged items. Ids that are not this recipient's are ignored.
     pub async fn ack(&self, recipient: Uuid, ids: &[String]) -> Result<usize, ApiError> {
-        let owned = format!("{recipient}_");
         let writes: Vec<Write> = ids
             .iter()
-            .filter(|id| id.starts_with(&owned) && id.len() <= 80)
+            .filter(|id| is_own_item(recipient, id))
             .map(|id| Write::Delete { collection: INBOX, id: id.clone() })
             .collect();
         let count = writes.len();
@@ -633,6 +639,17 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_well_formed_own_inbox_ids_can_be_acked() {
+        let me = Uuid::new_v4();
+        let mine = format!("{me}_{}", Uuid::new_v4());
+        assert!(is_own_item(me, &mine));
+        assert!(!is_own_item(me, &format!("{}_{}", Uuid::new_v4(), Uuid::new_v4())));
+        assert!(!is_own_item(me, &format!("{me}_x/../../timba_users/abc")));
+        assert!(!is_own_item(me, &format!("{me}_{}/sub", Uuid::new_v4())));
+        assert!(!is_own_item(me, &format!("{me}_")));
+    }
 
     #[test]
     fn pair_ids_do_not_depend_on_order() {

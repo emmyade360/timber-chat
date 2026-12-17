@@ -44,7 +44,8 @@ function phone(name) {
 const ada = phone("ada");
 const tobi = phone("tobi");
 const carol = phone("carol");
-for (const p of [ada, tobi, carol]) await p.session.register(p.username);
+const dele = phone("dele");
+for (const p of [ada, tobi, carol, dele]) await p.session.register(p.username);
 
 // Contacts: ada and tobi. Tobi's app stays "closed": no socket, ever.
 await ada.chat.requestContact(tobi.session.userId);
@@ -109,9 +110,12 @@ check(card?.bio === "Chess, jollof and long walks", "with her bio");
 check(!near.people.some((p) => p.id === tobi.session.userId), "contacts aren't shown");
 check(!near.people.some((p) => p.id === ada.session.userId), "nor yourself");
 check((await ada.session.authed("/api/explore?radius_km=5")).people.every((p) => p.id !== carol.session.userId), "a 5 km radius leaves carol out");
-await carol.session.authed("/api/explore", { method: "PUT", body: { ...ABUJA, adult: true } });
-check((await ada.session.authed("/api/explore?radius_km=50")).people.every((p) => p.id !== carol.session.userId), "someone 500 km away isn't shown");
+// A spot moves at travel speed: no hopping across the country to map people.
+check(await status(carol.session.authed("/api/explore", { method: "PUT", body: { ...ABUJA, adult: true } })) === 429, "a spot can't jump 500 km in an instant");
+check(await status(carol.session.authed("/api/explore", { method: "PUT", body: { ...LAGOS, adult: true } })) === 200, "moving across town is fine");
 await carol.session.authed("/api/explore", { method: "PUT", body: { ...IKEJA, adult: true } });
+await dele.session.authed("/api/explore", { method: "PUT", body: { ...ABUJA, adult: true } });
+check((await ada.session.authed("/api/explore?radius_km=50")).people.every((p) => p.id !== dele.session.userId), "someone 500 km away isn't shown");
 await ada.chat.requestContact(carol.session.userId);
 check((await ada.session.authed("/api/explore?radius_km=10")).people.every((p) => p.id !== carol.session.userId), "after a request, carol isn't shown again");
 check((await carol.session.authed("/api/explore?radius_km=10")).people.every((p) => p.id !== ada.session.userId), "and carol doesn't see ada either");
@@ -119,6 +123,6 @@ await carol.session.authed("/api/explore", { method: "DELETE" });
 check((await carol.session.authed("/api/me")).explore === false, "turning Explore off removes the spot");
 
 ada.chat.stop();
-for (const p of [ada, tobi, carol]) await p.session.authed("/api/me", { method: "DELETE" }).catch(() => {});
+for (const p of [ada, tobi, carol, dele]) await p.session.authed("/api/me", { method: "DELETE" }).catch(() => {});
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED");
 process.exit(failures ? 1 : 0);

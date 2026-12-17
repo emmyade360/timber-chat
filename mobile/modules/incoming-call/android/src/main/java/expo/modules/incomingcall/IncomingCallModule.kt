@@ -58,6 +58,10 @@ class IncomingCallModule : Module() {
       Tones.preload(context)
     }
 
+    Function("clearAllNotifications") {
+      MessageNotifier.clearAll(context)
+    }
+
     Function("cancelMessageNotification") { conversationId: String ->
       MessageNotifier.cancel(context, conversationId)
     }

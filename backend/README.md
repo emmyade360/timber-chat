@@ -75,6 +75,7 @@ the chat key, so a relay cannot swap keys; phones verify it before encrypting.
 | `POST /api/friends/requests/{id}/respond {approve}` | Accept or reject; accept returns the conversation id |
 | `DELETE /api/friends/{id}` | Remove a contact |
 | `GET /api/calls/pending` | Calls ringing for you, with the sealed offer and early ICE candidates |
+| `POST /api/calls/ringing` | `{conversation_id, call_id}`: a phone woken by a call push says it's ringing (the socket's `call.ringing`, without a socket) |
 | `GET /api/webrtc/ice-servers` | STUN/TURN for calls |
 | `POST /api/ws-ticket` · `POST /api/auth/logout` | One-time socket ticket · end this session |
 

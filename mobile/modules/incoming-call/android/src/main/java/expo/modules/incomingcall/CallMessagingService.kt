@@ -20,6 +20,11 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
         val conversationId = data["conversation_id"]?.take(64) ?: ""
         if (NotifySettings.enabled(this, "calls")) {
           IncomingCallNotifier.show(this, callId, caller, media, conversationId)
+          // Tell the caller it's ringing here ("Ringing…" instead of "Calling…").
+          TimbaTaskService.start(this, "TimbaRinging", Bundle().apply {
+            putString("call_id", callId)
+            putString("conversation_id", conversationId)
+          })
         } else {
           // Ringing is off: just say they called.
           val kind = if (media == "video") "video" else "voice"

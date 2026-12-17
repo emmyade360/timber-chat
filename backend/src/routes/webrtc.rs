@@ -22,6 +22,7 @@ use crate::{AppState, auth::AuthUser, error::ApiError};
 const TURN_CREDENTIAL_TTL_MINUTES: i64 = 10;
 /// Long enough that a long call never outlives its relay credential.
 const CLOUDFLARE_TTL_SECONDS: i64 = 4 * 60 * 60;
+const ICE_REQUESTS_PER_HOUR: usize = 20;
 
 #[derive(Serialize)]
 pub struct IceServersResponse {
@@ -188,6 +189,14 @@ pub async fn get_ice_servers(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
 ) -> Result<Json<IceServersResponse>, ApiError> {
+    // Relay credentials cost money per gigabyte, so they go only to accounts that
+    // can actually call someone, a few at a time (the app reuses one per call).
+    if !state.limits.allow("ice-servers", user.id, ICE_REQUESTS_PER_HOUR, std::time::Duration::from_secs(60 * 60)).await {
+        return Err(ApiError::TooManyRequests("Too many call setups. Try again shortly.".into()));
+    }
+    if crate::routes::friends::friends_of(&state, user.id).await?.is_empty() {
+        return Err(ApiError::Forbidden("Add a contact before calling.".into()));
+    }
     if let Some((ice_servers, expires_at)) = cloudflare_turn(&state).await {
         return Ok(Json(IceServersResponse { ice_servers, turn_configured: true, expires_at: Some(expires_at) }));
     }

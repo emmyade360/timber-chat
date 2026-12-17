@@ -84,6 +84,7 @@ pub async fn delete_me(State(state): State<AppState>, Extension(user): Extension
     let former_friends = state.store.delete_account(&me).await?;
     crate::auth::forget_username(&state, user.id).await;
     state.auth.revoke_user(user.id).await;
+    publish(&state, EventTarget::User(user.id), crate::ws::ACCOUNT_CLOSED, json!({}));
     let mut touched = former_friends.clone();
     touched.push(user.id);
     forget_friends(&state, &touched).await;

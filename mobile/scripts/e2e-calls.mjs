@@ -157,6 +157,31 @@ await tobi.page.evaluate(() => window.phone.calls.hangUp());
 a = await waitState(ada, "ended", 5000);
 check(a?.reason === "ended", "the callee can hang up too");
 
+// 4. Tobi's app is closed but the push made his phone ring: "Calling…" becomes "Ringing…"
+await Promise.all([ada, tobi].map((p) => p.page.evaluate(() => window.phone.calls.dismiss())));
+await tobi.page.evaluate(() => window.phone.chat.stop());
+await sleep(800);
+await ada.page.evaluate((c) => window.phone.calls.start(c, "audio"), conv);
+await sleep(1500);
+check((await state(ada))?.state === "calling", "before his phone is reached, ada sees Calling");
+const callId = (await state(ada)).id;
+// What the native ringer's background task sends, with no socket open.
+const rang = await tobi.page.evaluate((body) => window.phone.session.authed("/api/calls/ringing", { method: "POST", body }).then(() => 200, (e) => e.status), { call_id: callId, conversation_id: conv });
+check(rang === 200, "a woken phone reports it is ringing over HTTP");
+a = await waitState(ada, "ringing", 5000);
+check(a?.state === "ringing", "and ada now sees Ringing");
+const stranger = await ada.page.evaluate((body) => window.phone.session.authed("/api/calls/ringing", { method: "POST", body }).then(() => 200, (e) => e.status), { call_id: callId, conversation_id: conv });
+check(stranger === 404, "only the callee can say it's ringing", stranger);
+await ada.page.evaluate(() => window.phone.calls.hangUp());
+await waitState(ada, "ended", 5000);
+await ada.page.evaluate(() => window.phone.calls.dismiss());
+
+// 5. Tobi's phone is never reached: the call ends instead of ringing into the void
+await ada.page.evaluate((c) => window.phone.calls.start(c, "audio"), conv);
+a = await waitState(ada, "ended", 40000);
+check(a?.state === "ended" && a.reason === "unreachable", "an unreached phone ends the call as not reachable", a?.reason);
+await ada.page.evaluate(() => window.phone.calls.dismiss());
+
 // Clean up the accounts
 for (const p of [ada, tobi]) await p.page.evaluate(() => { window.phone.chat.stop(); return window.phone.session.authed("/api/me", { method: "DELETE" }); });
 await browser.close();

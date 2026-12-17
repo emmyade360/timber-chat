@@ -10,6 +10,8 @@ import { tuneOpus, tuneSenders, VIDEO_CONSTRAINTS } from "./callTuning.js";
 import { uuid } from "./chat.js";
 
 export const RING_MS = 45000;
+/** A call nobody's phone has reported ringing within this long didn't reach them. */
+export const UNREACHED_MS = 30000;
 const DISCONNECT_GRACE_MS = 20000;
 const ICE_CACHE_MS = 5 * 60 * 1000;
 const MAX_SIGNAL_BYTES = 48 * 1024;
@@ -75,6 +77,7 @@ export function createCallManager({ chat, session, identity, repo, webrtc, now =
 
   function clearTimers(target) {
     clearTimeout(target.ringTimer);
+    clearTimeout(target.reachTimer);
     clearTimeout(target.dropTimer);
   }
 
@@ -278,6 +281,11 @@ export function createCallManager({ chat, session, identity, repo, webrtc, now =
         target.ringTimer = setTimeout(() => {
           if (call === target && (target.state === "calling" || target.state === "ringing")) hangUp("missed");
         }, RING_MS);
+        // "Calling…" means their phone hasn't been reached (off, or no data). If it
+        // never starts ringing, end the call rather than ring into the void.
+        target.reachTimer = setTimeout(() => {
+          if (call === target && target.state === "calling") hangUp("unavailable", "unreachable");
+        }, UNREACHED_MS);
       } catch (error) {
         if (call === target) hangUp(deniedAccess(error) ? "unavailable" : "failed", deniedAccess(error) ? "no-permission" : "failed");
       }

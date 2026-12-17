@@ -115,11 +115,14 @@ export function AppProvider({ children }) {
   const signOut = useCallback(async () => {
     const current = services.current;
     if (current) {
+      // Off Explore first: a signed-out phone shouldn't leave a card on the map.
+      await current.session.authed("/api/explore", { method: "DELETE" }).catch(() => {});
       await unregisterDevice(current.session).catch(() => {});
       await current.session.logout().catch(() => {});
       current.client.stop();
     }
     repo().clear();
+    incomingCall.clearAllNotifications();
     await wipeAccount();
     setLiveServices(null);
     clearMe();

@@ -16,6 +16,7 @@ const ENDED = {
   missed: "No answer",
   busy: "Busy on another call",
   unavailable: "Not available",
+  unreachable: "Not reachable right now",
   failed: "The connection dropped",
   offline: "You're offline",
   "no-permission": "TimbaChat needs the microphone (and camera for video). Allow them in Settings.",

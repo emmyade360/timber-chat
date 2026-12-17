@@ -87,6 +87,13 @@ export const backgroundTasks = {
     }
   },
 
+  /** A call push woke this phone and it's ringing: the caller's screen says "Ringing…". */
+  async ringing({ call_id: callId, conversation_id: conversationId }) {
+    const s = await services();
+    if (!s || !callId || !conversationId) return;
+    await s.session.authed("/api/calls/ringing", { method: "POST", body: { call_id: callId, conversation_id: conversationId } }).catch(() => {});
+  },
+
   /** Reply typed into a notification. It's stored first, so a failed send goes later. */
   async reply({ conversationId, text }) {
     const s = await services();

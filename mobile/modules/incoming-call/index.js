@@ -32,6 +32,8 @@ export const incomingCall = {
   /** Message sounds: "sent" (soft swoosh) or "chirp" (incoming). Silent on silent mode and calls. */
   playTone: safe((name, volume = 1) => native.playTone(name, volume), undefined),
   preloadTones: safe(() => native.preloadTones(), undefined),
+  /** Sign-out: removes every notification and the message text kept for them. */
+  clearAllNotifications: safe(() => native.clearAllNotifications(), undefined),
   cancelMessageNotification: safe((conversationId) => native.cancelMessageNotification(conversationId), undefined),
   addOpenConversationListener: (listener) => {
     if (!native) return { remove() {} };

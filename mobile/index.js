@@ -9,5 +9,6 @@ import { backgroundTasks } from "./src/services/background";
 AppRegistry.registerHeadlessTask("TimbaMessage", () => backgroundTasks.message);
 AppRegistry.registerHeadlessTask("TimbaReply", () => backgroundTasks.reply);
 AppRegistry.registerHeadlessTask("TimbaRead", () => backgroundTasks.read);
+AppRegistry.registerHeadlessTask("TimbaRinging", () => backgroundTasks.ringing);
 
 registerRootComponent(App);

@@ -33,6 +33,15 @@ const READ_LIMIT: u32 = 300;
 /// People who haven't opened Explore in this long drop out of it.
 const STALE_DAYS: i64 = 30;
 pub const MAX_BIO_CHARS: usize = 140;
+/// A spot can move about as fast as a plane flies, plus some slack. Real travel is
+/// never held back, but one account can't hop around the world mapping who is where.
+const MAX_TRAVEL_KMH: f64 = 900.0;
+const FREE_MOVE_KM: f64 = 50.0;
+
+/// Whether moving a spot from `from` to `to` after `hours` is plausible travel.
+pub fn plausible_move(from: (f64, f64), to: (f64, f64), hours: f64) -> bool {
+    distance_km(from, to) <= FREE_MOVE_KM + MAX_TRAVEL_KMH * hours.max(0.0)
+}
 
 fn round(degrees: f64) -> f64 {
     (degrees * ROUND_TO).round() / ROUND_TO
@@ -127,6 +136,20 @@ pub async fn put_spot(
     }
     let me = state.store.user(user.id).await?.ok_or(ApiError::Unauthorized)?;
     let (lat, lon) = (round(input.lat), round(input.lon));
+    match state.store.spot(user.id).await? {
+        Some(previous) => {
+            let hours = (Utc::now() - previous.updated_at).num_seconds() as f64 / 3600.0;
+            if !plausible_move((previous.lat, previous.lon), (lat, lon), hours) {
+                return Err(ApiError::TooManyRequests("Explore can't follow a move that far yet. Try again in a few hours.".into()));
+            }
+        }
+        // Turning Explore off and on again would skip the travel check, so a fresh
+        // spot is allowed only a few times a day.
+        None if !state.limits.allow("explore-fresh", user.id, 3, Duration::from_secs(24 * 60 * 60)).await => {
+            return Err(ApiError::TooManyRequests("Explore was turned on too often today. Try again tomorrow.".into()));
+        }
+        None => {}
+    }
     let spot = Spot { user_id: user.id, username: me.username, bio: me.bio, lat, lon, updated_at: Utc::now() };
     state.store.put_spot(&spot, &cells_of(lat, lon)).await?;
     Ok(Json(json!({ "success": true })))
@@ -194,6 +217,17 @@ mod tests {
 
     const LAGOS: (f64, f64) = (6.5244, 3.3792);
     const IKEJA: (f64, f64) = (6.6018, 3.3515);
+
+    #[test]
+    fn spots_move_at_travel_speed_not_teleport() {
+        let abuja = (9.0765, 7.3986); // about 525 km from Lagos
+        let london = (51.5072, -0.1276);
+        assert!(plausible_move(LAGOS, IKEJA, 0.0), "around town is always fine");
+        assert!(!plausible_move(LAGOS, abuja, 0.1), "Lagos to Abuja in six minutes is not travel");
+        assert!(plausible_move(LAGOS, abuja, 1.5), "a flight is");
+        assert!(!plausible_move(LAGOS, london, 2.0));
+        assert!(plausible_move(LAGOS, london, 7.0));
+    }
 
     #[test]
     fn spots_are_rounded_to_about_a_kilometre() {

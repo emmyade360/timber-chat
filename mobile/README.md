@@ -22,7 +22,10 @@ video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat
   loss recovery; video starts at 360p, 15 fps, at most 350 kbps.
 - **Ringing**: the server sends a data-only push; `modules/incoming-call` (native)
   shows a full-screen call over the lock screen with the phone's ringtone and
-  Answer/Decline, and stops when the caller hangs up. A call that opens the app
+  Answer/Decline, lights the screen, and stops when the caller hangs up. A
+  background task tells the caller it's ringing, so they see "Ringing…" rather
+  than "Calling…"; a call no phone reports ringing within 30 s ends as "Not
+  reachable right now". A call that opens the app
   skips the sign-in sequence and goes straight to the call.
 - **Notifications with the app closed**: message pushes are data-only and carry the
   sealed message. `modules/incoming-call` shows "New message" at once, then a
@@ -44,6 +47,10 @@ video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat
 - **Explore** (opt-in, 18+): approximate location only (`ACCESS_COARSE_LOCATION`;
   precise and background location are blocked), rounded to ~1 km on the server.
   Swipe right sends a contact request; swipe left hides someone for a week.
+- **Privacy on the phone**: Android backups are off (chats exist only on the
+  phone; the recovery phrase restores the account). Signing out removes the
+  Explore card, every notification and the text kept for them. The recovery
+  phrase can't be screenshotted, and keyboards are told not to learn it.
 - **Read receipts** can be turned off in Profile > Privacy; off means you neither
   send nor see blue ticks.
 - **Sign-in** plays the night-to-dawn sequence (at least 12 seconds) while the app

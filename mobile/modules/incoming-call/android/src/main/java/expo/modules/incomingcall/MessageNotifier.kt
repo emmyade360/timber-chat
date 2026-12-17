@@ -132,6 +132,12 @@ object MessageNotifier {
     prefs(context).edit().remove(conversationId).apply()
   }
 
+  /** Signing out: every notification goes, with the message text kept to redraw them. */
+  fun clearAll(context: Context) {
+    manager(context).cancelAll()
+    prefs(context).edit().clear().apply()
+  }
+
   fun parseLines(json: String): List<Line> {
     val array = JSONArray(json)
     return (0 until array.length()).mapNotNull { index ->

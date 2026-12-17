@@ -11,11 +11,17 @@ use axum::{
     extract::{Extension, State},
 };
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::{AppState, auth::AuthUser, error::ApiError};
+use crate::{
+    AppState,
+    auth::AuthUser,
+    error::ApiError,
+    routes::friends::peer_in_conversation,
+    ws::{EventTarget, publish},
+};
 
 /// A call that nobody answers stops ringing after this long.
 pub const RING_WINDOW: Duration = Duration::from_secs(45);
@@ -96,9 +102,42 @@ pub async fn is_ringing_for(state: &AppState, call_id: Uuid, callee: Uuid) -> bo
         .is_some_and(|call| call.callee == callee && !call.answered && call.started.elapsed() < RING_WINDOW)
 }
 
-/// Removes the call and reports whether it was still ringing unanswered.
-pub async fn finish(state: &AppState, call_id: Uuid) -> Option<PendingCall> {
-    state.calls.lock().await.remove(&call_id)
+/// The callee's phone is ringing: the caller's screen moves from "Calling…" to
+/// "Ringing…". Only the callee of a call that is still ringing can say so.
+pub async fn report_ringing(state: &AppState, user: Uuid, conversation_id: &str, call_id: Uuid) -> Result<(), ApiError> {
+    let peer = peer_in_conversation(state, user, conversation_id).await?;
+    if !is_ringing_for(state, call_id, user).await {
+        return Err(ApiError::NotFound("That call has ended.".into()));
+    }
+    publish(state, EventTarget::User(peer), "call.ringing", json!({
+        "conversation_id": conversation_id, "call_id": call_id, "from": user,
+    }));
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct RingingInput {
+    conversation_id: String,
+    call_id: Uuid,
+}
+
+/// The same as the socket's `call.ringing`, for a phone a push just woke: its app
+/// has no socket yet, but its native ringer is already sounding.
+pub async fn ringing(State(state): State<AppState>, Extension(user): Extension<AuthUser>, Json(input): Json<RingingInput>) -> Result<Json<Value>, ApiError> {
+    if !state.limits.allow("ws-call-ringing", user.id, 12, Duration::from_secs(60)).await {
+        return Err(ApiError::TooManyRequests("Too many call updates. Try again shortly.".into()));
+    }
+    report_ringing(&state, user.id, &input.conversation_id, input.call_id).await?;
+    Ok(Json(json!({ "success": true })))
+}
+
+/// Ends a call, but only for one of its two phones.
+pub async fn finish(state: &AppState, call_id: Uuid, by: Uuid) -> Option<PendingCall> {
+    let mut calls = state.calls.lock().await;
+    if !calls.get(&call_id).is_some_and(|call| call.caller.id == by || call.callee == by) {
+        return None;
+    }
+    calls.remove(&call_id)
 }
 
 pub async fn sweep(state: &AppState) {

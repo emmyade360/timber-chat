@@ -61,6 +61,8 @@ pub struct Presence {
     generation: u64,
 }
 const WS_PROTOCOL: &str = "timber-v1";
+/// Internal event: closes every socket of an account that was just deleted.
+pub const ACCOUNT_CLOSED: &str = "account.closed";
 
 /// Who should receive an event.
 #[derive(Clone, Copy)]
@@ -303,6 +305,8 @@ async fn handle_socket(socket: WebSocket, state: AppState, user: AuthUser) {
             }
             event = events_rx.recv() => {
                 match event {
+                    // The account was deleted: its sessions are gone, so its sockets go too.
+                    Ok(published) if published.target.includes(user.id) && published.event.kind == ACCOUNT_CLOSED => break,
                     Ok(published) if published.target.includes(user.id) => {
                         match serde_json::to_string(&published.event) {
                             Ok(text) => {
@@ -415,13 +419,7 @@ async fn process_socket_event(state: &AppState, user: &AuthUser, raw_event: &str
         "call.ice-candidate" => relay_call_ice_candidate(state, user, deserialize_payload(event.payload)?).await.map(|_| None),
         "call.ringing" => {
             let input: CallRingingInput = deserialize_payload(event.payload)?;
-            let peer = peer_in_conversation(state, user.id, &input.conversation_id).await?;
-            if !calls::is_ringing_for(state, input.call_id, user.id).await {
-                return Err(ApiError::NotFound("That call has ended.".into()));
-            }
-            publish(state, EventTarget::User(peer), "call.ringing", json!({
-                "conversation_id": input.conversation_id, "call_id": input.call_id, "from": user.id,
-            }));
+            calls::report_ringing(state, user.id, &input.conversation_id, input.call_id).await?;
             Ok(None)
         }
         "call.end" => relay_call_end(state, user, deserialize_payload(event.payload)?).await.map(|_| None),
@@ -583,7 +581,7 @@ async fn relay_call_end(state: &AppState, user: &AuthUser, input: CallEndInput) 
     }));
     // A caller giving up on an unanswered call must stop the other phone ringing,
     // even if its app is closed.
-    if let Some(call) = calls::finish(state, input.call_id).await
+    if let Some(call) = calls::finish(state, input.call_id, user.id).await
         && call.caller.id == user.id
         && !call.answered
     {

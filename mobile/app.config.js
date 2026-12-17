@@ -8,7 +8,7 @@ export default {
     name: "TimbaChat",
     slug: "timbachat",
     owner: "adejorion",
-    version: "1.0.4",
+    version: "1.0.5",
     // Over-the-air updates (EAS Update): screen and logic changes reach installed
     // phones without a new APK. The runtime version is a fingerprint of the native
     // code, so an update only goes to APKs it's compatible with; a native change
@@ -30,6 +30,10 @@ export default {
       package: "com.timbachat.app",
       googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
       softwareKeyboardLayoutMode: "resize",
+      // Chats live only on this phone. Android backups would copy app data (such as
+      // the text kept for message notifications) to the cloud, so there are none;
+      // a new phone gets the account back from the recovery phrase instead.
+      allowBackup: false,
       adaptiveIcon: {
         backgroundColor: "#2449D8",
         foregroundImage: "./assets/android-icon-foreground.png",
@@ -61,7 +65,7 @@ export default {
     },
     extra: { eas: { projectId: EAS_PROJECT_ID } },
     plugins: [
-      "expo-secure-store",
+      ["expo-secure-store", { configureAndroidBackup: false }],
       "expo-sqlite",
       "expo-font",
       ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#2449D8" }],

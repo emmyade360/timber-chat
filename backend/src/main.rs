@@ -150,6 +150,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/friends/request", post(routes::friends::send_friend_request))
         .route("/friends/requests/{id}/respond", post(routes::friends::respond_friend_request))
         .route("/calls/pending", get(routes::calls::get_pending_calls))
+        .route("/calls/ringing", post(routes::calls::ringing))
         .route("/webrtc/ice-servers", get(routes::webrtc::get_ice_servers))
         .route("/auth/logout", post(auth::logout))
         .route("/ws-ticket", post(auth::issue_ws_ticket))

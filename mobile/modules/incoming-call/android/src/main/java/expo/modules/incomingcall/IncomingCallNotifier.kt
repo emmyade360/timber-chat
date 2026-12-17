@@ -15,6 +15,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.PowerManager
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
@@ -99,6 +100,24 @@ object IncomingCallNotifier {
     // Repeat the ringtone until the call is answered, declined or cancelled.
     notification.flags = notification.flags or Notification.FLAG_INSISTENT
     post(context, callId, notification)
+    wakeScreen(context)
+  }
+
+  /**
+   * Lights a dark screen for a few seconds. The full-screen call normally does this,
+   * but Android 14+ can withhold full-screen permission, and then only a banner
+   * would appear on a phone that stays dark.
+   */
+  @Suppress("DEPRECATION")
+  private fun wakeScreen(context: Context) {
+    val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    if (power.isInteractive) return
+    try {
+      power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "timbachat:ring")
+        .acquire(10_000L)
+    } catch (error: Exception) {
+      // Some phones refuse screen wake locks; the notification still rings.
+    }
   }
 
   fun cancel(context: Context, callId: String) {
