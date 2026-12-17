@@ -396,6 +396,7 @@ pub async fn register(State(state): State<AppState>, Json(input): Json<RegisterI
         created_at: Utc::now(),
         last_seen: None,
         hide_last_seen: false,
+        hide_online: false,
         bio: String::new(),
     };
     match state.store.register(&user).await? {

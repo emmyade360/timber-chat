@@ -30,6 +30,8 @@ import type {
   DecisionVotePayload,
   DeletePayload,
   EditPayload,
+  OpenedPayload,
+  TimerPayload,
   EnvelopeVersion,
   FilePayload,
   MessagePayload,
@@ -160,9 +162,23 @@ export function open({ key, conversationId, senderId, envelope }: {
 
 /** Payload constructors. Attachments travel inside the sealed body, never as columns. */
 export const payloads = {
-  text: (body: string, { replyTo = null, quiet = false }: { replyTo?: string | null; quiet?: boolean } = {}): TextPayload => ({
-    v: ENVELOPE_VERSION, t: "text", body, ...(replyTo ? { reply_to: replyTo } : {}), ...(quiet ? { quiet: true } as const : {}),
+  text: (body: string, { replyTo = null, replyPreview = null, quiet = false, forwarded = false, once = false, ttl = 0 }: {
+    replyTo?: string | null;
+    replyPreview?: { from: string; body: string } | null;
+    quiet?: boolean;
+    forwarded?: boolean;
+    once?: boolean;
+    ttl?: number;
+  } = {}): TextPayload => ({
+    v: ENVELOPE_VERSION, t: "text", body,
+    ...(replyTo ? { reply_to: replyTo, ...(replyPreview ? { reply_preview: replyPreview } : {}) } : {}),
+    ...(quiet ? { quiet: true } as const : {}),
+    ...(forwarded ? { fwd: true } as const : {}),
+    ...(once ? { once: true } as const : {}),
+    ...(ttl > 0 ? { ttl } : {}),
   }),
+  timer: (seconds: number): TimerPayload => ({ v: ENVELOPE_VERSION, t: "timer", seconds }),
+  opened: (messageId: string): OpenedPayload => ({ v: ENVELOPE_VERSION, t: "opened", message_id: messageId }),
   file: ({ attachmentId, key, name, mime, size, kind = "file", durationMs = null, expiresAt = null }: {
     attachmentId: string;
     key: string;

@@ -2,8 +2,9 @@
 // node:sqlite. Test-only.
 import { DatabaseSync } from "node:sqlite";
 
-export function openDatabaseSync() {
-  const db = new DatabaseSync(":memory:");
+export function openDatabaseSync(name) {
+  // An absolute path opens a real file (to test upgrading an old database); anything else is in memory.
+  const db = new DatabaseSync(typeof name === "string" && name.startsWith("/") ? name : ":memory:");
   return {
     execSync: (sql) => db.exec(sql.replace(/PRAGMA journal_mode = WAL;/, "")),
     runSync: (sql, params = []) => {

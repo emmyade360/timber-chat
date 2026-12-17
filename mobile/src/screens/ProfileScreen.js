@@ -11,7 +11,7 @@ import { colors, fonts } from "../ui/theme";
 const MAX_BIO = 140;
 
 /** The Profile tab: who you are, then one row per group of settings. */
-export default function ProfileScreen({ onPage, onPhrase }) {
+export default function ProfileScreen({ onPage, onPhrase, onStarred }) {
   const { account, services } = useApp();
   const { me, patch } = useMe(services);
   const permissions = usePermissions(services?.session);
@@ -81,6 +81,9 @@ export default function ProfileScreen({ onPage, onPhrase }) {
           <PermissionCard icon="key" title="Save your recovery phrase" body="The only way back in if you lose this phone" action="Back up" onPress={onPhrase} />
         ) : null}
 
+        <Card>
+          <LinkRow first icon="star" title="Starred messages" summary="Messages you kept" onPress={onStarred} />
+        </Card>
         <Card>
           <LinkRow first icon="shield" title="Privacy" summary="Last seen, read receipts, Explore" onPress={() => onPage("privacy")} />
           <LinkRow icon="bell" title="Notifications" summary="Messages, contact requests, calls" onPress={() => onPage("notifications")} />

@@ -33,6 +33,7 @@ pub const FRIENDSHIPS: &str = "friendships";
 pub const DEVICES: &str = "devices";
 pub const INBOX: &str = "inbox";
 pub const EXPLORE: &str = "explore";
+pub const BLOCKS: &str = "blocks";
 
 /// A sealed message waits at most this long for its recipient's phone.
 pub const INBOX_RETENTION_DAYS: i64 = 30;
@@ -49,6 +50,8 @@ pub struct User {
     pub created_at: DateTime<Utc>,
     pub last_seen: Option<DateTime<Utc>>,
     pub hide_last_seen: bool,
+    /// Contacts never see this account as online.
+    pub hide_online: bool,
     pub bio: String,
 }
 
@@ -63,6 +66,7 @@ impl User {
             created_at: doc.time("created_at").unwrap_or_else(Utc::now),
             last_seen: doc.time("last_seen"),
             hide_last_seen: doc.boolean("hide_last_seen").unwrap_or(false),
+            hide_online: doc.boolean("hide_online").unwrap_or(false),
             bio: doc.str("bio").unwrap_or_default(),
         })
     }
@@ -261,6 +265,7 @@ impl Store {
                         ("kex_key_signature", value::string(&user.kex_key_signature)),
                         ("created_at", value::time(user.created_at)),
                         ("hide_last_seen", value::boolean(false)),
+                        ("hide_online", value::boolean(false)),
                     ],
                 },
             ])
@@ -281,6 +286,62 @@ impl Store {
 
     pub async fn set_hide_last_seen(&self, id: Uuid, hide: bool) -> Result<(), ApiError> {
         self.fs.update(USERS, &id.to_string(), fields![("hide_last_seen", value::boolean(hide))]).await.map(|_| ())
+    }
+
+    pub async fn set_hide_online(&self, id: Uuid, hide: bool) -> Result<(), ApiError> {
+        self.fs.update(USERS, &id.to_string(), fields![("hide_online", value::boolean(hide))]).await.map(|_| ())
+    }
+
+    // --- blocks -----------------------------------------------------------
+
+    /// Blocks `other` for `user`: the friendship and any requests between them go
+    /// too, so neither can reach the other until it is lifted.
+    pub async fn block(&self, user: Uuid, other: Uuid) -> Result<(), ApiError> {
+        self.fs
+            .set(
+                BLOCKS,
+                &request_id(user, other),
+                fields![
+                    ("blocker_id", value::string(user.to_string())),
+                    ("blocked_id", value::string(other.to_string())),
+                    ("created_at", value::time(Utc::now())),
+                ],
+            )
+            .await?;
+        self.remove_friendship(user, other).await
+    }
+
+    pub async fn unblock(&self, user: Uuid, other: Uuid) -> Result<(), ApiError> {
+        self.fs.delete(BLOCKS, &request_id(user, other)).await
+    }
+
+    /// Whether either of the two has blocked the other.
+    pub async fn blocked_between(&self, first: Uuid, second: Uuid) -> Result<bool, ApiError> {
+        let (forward, back) = (request_id(first, second), request_id(second, first));
+        let (one, two) = tokio::try_join!(self.fs.get(BLOCKS, &forward), self.fs.get(BLOCKS, &back))?;
+        Ok(one.is_some() || two.is_some())
+    }
+
+    /// The accounts this user has blocked.
+    pub async fn blocked_by(&self, user: Uuid) -> Result<Vec<Uuid>, ApiError> {
+        Ok(self
+            .fs
+            .query(BLOCKS, vec![Filter::eq("blocker_id", value::string(user.to_string()))], QUERY_LIMIT)
+            .await?
+            .iter()
+            .filter_map(|doc| doc.str("blocked_id").and_then(|id| id.parse().ok()))
+            .collect())
+    }
+
+    /// The accounts that have blocked this user (they must stay hidden from them).
+    pub async fn blocking(&self, user: Uuid) -> Result<Vec<Uuid>, ApiError> {
+        Ok(self
+            .fs
+            .query(BLOCKS, vec![Filter::eq("blocked_id", value::string(user.to_string()))], QUERY_LIMIT)
+            .await?
+            .iter()
+            .filter_map(|doc| doc.str("blocker_id").and_then(|id| id.parse().ok()))
+            .collect())
     }
 
     pub async fn set_bio(&self, id: Uuid, bio: &str) -> Result<(), ApiError> {
@@ -354,6 +415,11 @@ impl Store {
         for field in ["sender_id", "receiver_id"] {
             for doc in self.fs.query(REQUESTS, vec![Filter::eq(field, value::string(&id))], QUERY_LIMIT).await? {
                 writes.push(Write::Delete { collection: REQUESTS, id: doc.id });
+            }
+        }
+        for field in ["blocker_id", "blocked_id"] {
+            for doc in self.fs.query(BLOCKS, vec![Filter::eq(field, value::string(&id))], QUERY_LIMIT).await? {
+                writes.push(Write::Delete { collection: BLOCKS, id: doc.id });
             }
         }
         for doc in self.fs.query(DEVICES, vec![Filter::eq("user_id", value::string(&id))], QUERY_LIMIT).await? {

@@ -60,7 +60,7 @@ the chat key, so a relay cannot swap keys; phones verify it before encrypting.
 | --- | --- |
 | `GET /health` | Instant liveness, no database work; polled while a free server wakes |
 | `GET /api/me` · `DELETE /api/me` | Own account · delete it everywhere |
-| `PATCH /api/me/privacy {hide_last_seen}` | Hide or show last seen to contacts |
+| `PATCH /api/me/privacy {hide_last_seen?, hide_online?}` | Hide or show last seen, and whether contacts see you online |
 | `PATCH /api/me/profile {bio}` | One-line bio (140 characters), shown in Explore |
 | `POST /api/messages {conversation_id, envelope_version, nonce, ciphertext, client_id}` | Same as the socket's `message.send`, for an app with no socket |
 | `POST /api/receipts/read {conversation_id, message_ids}` | Same as `receipt.read` |
@@ -75,6 +75,8 @@ the chat key, so a relay cannot swap keys; phones verify it before encrypting.
 | `POST /api/friends/requests/{id}/respond {approve}` | Accept or reject; accept returns the conversation id |
 | `DELETE /api/friends/{id}` | Remove a contact |
 | `GET /api/calls/pending` | Calls ringing for you, with the sealed offer and early ICE candidates |
+| `GET /api/blocks` | Who you have blocked |
+| `POST /api/blocks/{id}` / `DELETE` | Block (also removes the contact) or unblock. A blocked pair can't message, call, request or find each other, and neither is told |
 | `POST /api/calls/ringing` | `{conversation_id, call_id}`: a phone woken by a call push says it's ringing (the socket's `call.ringing`, without a socket) |
 | `GET /api/webrtc/ice-servers` | STUN/TURN for calls |
 | `POST /api/ws-ticket` · `POST /api/auth/logout` | One-time socket ticket · end this session |

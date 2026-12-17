@@ -77,9 +77,22 @@ export default function PeopleScreen({ onOpen, onBack }) {
   }, approve ? `You and ${request.username} are connected.` : null);
 
   const remove = (contact) => Alert.alert(
-    `Remove ${contact.username}?`,
-    "You won't be able to message or call each other until one of you sends a new request. Your chat stays on this phone.",
-    [{ text: "Cancel", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => act(contact.id, () => client.removeContact(contact.id)) }],
+    contact.username,
+    "Remove them as a contact, or block them so they can't message, call or find you.",
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove contact", onPress: () => act(contact.id, () => client.removeContact(contact.id)) },
+      { text: "Block", style: "destructive", onPress: () => confirmBlock(contact) },
+    ],
+  );
+
+  const confirmBlock = (contact) => Alert.alert(
+    `Block ${contact.username}?`,
+    "They can't message or call you, and won't find you in search or Explore. They aren't told. Your chat stays on this phone.",
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Block", style: "destructive", onPress: () => act(contact.id, () => client.block(contact.id), `${contact.username} is blocked.`) },
+    ],
   );
 
   const actionFor = (user) => {
@@ -145,7 +158,7 @@ export default function PeopleScreen({ onOpen, onBack }) {
                 right={contact.online ? <View style={styles.onlineDot} accessibilityLabel="online" /> : null} />
             )) : <T style={styles.empty}>No contacts yet. Search for a username above.</T>}
           </Card>
-          {contacts.length ? <T style={styles.hint}>Press and hold a contact to remove them.</T> : null}
+          {contacts.length ? <T style={styles.hint}>Press and hold a contact to remove or block them.</T> : null}
         </View>
 
         {requests.sent.length ? (

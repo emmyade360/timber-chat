@@ -61,6 +61,9 @@ pub struct AppState {
     /// Account id -> username, for sign-in. Usernames never change and every
     /// account change goes through this one process, so it is safe to keep.
     pub usernames: Arc<Mutex<HashMap<Uuid, String>>>,
+    /// Account id -> "hide my online status". Filled on demand; every change goes
+    /// through this one process, so it never goes stale.
+    pub hide_online: Arc<Mutex<HashMap<Uuid, bool>>>,
 }
 
 /// Browser origins allowed to call the API (optional: the phone app needs none).
@@ -122,6 +125,7 @@ pub fn build_state(store: store::Store, fcm: fcm::Fcm, http: Client, allowed_ori
         calls: Arc::new(Mutex::new(HashMap::new())),
         friends_cache: Arc::new(Mutex::new(HashMap::new())),
         usernames: Arc::new(Mutex::new(HashMap::new())),
+        hide_online: Arc::new(Mutex::new(HashMap::new())),
     }
 }
 
@@ -148,6 +152,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/friends", get(routes::friends::get_friends))
         .route("/friends/{id}", delete(routes::friends::remove_friend))
         .route("/friends/request", post(routes::friends::send_friend_request))
+        .route("/blocks", get(routes::friends::get_blocks))
+        .route("/blocks/{id}", post(routes::friends::block_user).delete(routes::friends::unblock_user))
         .route("/friends/requests/{id}/respond", post(routes::friends::respond_friend_request))
         .route("/calls/pending", get(routes::calls::get_pending_calls))
         .route("/calls/ringing", post(routes::calls::ringing))

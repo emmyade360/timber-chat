@@ -15,6 +15,7 @@ import ChatsScreen from "./ChatsScreen";
 import ExploreScreen from "./ExploreScreen";
 import LockScreen from "./LockScreen";
 import PeopleScreen from "./PeopleScreen";
+import SearchScreen from "./SearchScreen";
 import PhraseScreen from "./PhraseScreen";
 import ProfileScreen from "./ProfileScreen";
 import SettingsPage from "./SettingsPages";
@@ -81,6 +82,15 @@ export default function MainNavigator() {
     return () => sub.remove();
   }, [tab, services, stack.length, minimizedId, showLock]);
 
+  // Disappearing messages go on time even while the app simply sits open.
+  useEffect(() => {
+    if (!services) return undefined;
+    services.client.sweepExpired();
+    const timer = setInterval(() => services.client.sweepExpired(), 60 * 1000);
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") services.client.sweepExpired(); });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, [services]);
+
   // Reconnect without covering cached chats or making a separate health request.
   useEffect(() => {
     if (!services) return undefined;
@@ -121,20 +131,29 @@ export default function MainNavigator() {
   }
   if (top.name === "phrase") screen = <MotionView key="phrase"><PhraseScreen onBack={pop} /></MotionView>;
   if (top.name === "people") screen = <MotionView key="people"><PeopleScreen onOpen={openChat} onBack={pop} /></MotionView>;
+  if (top.name === "search" || top.name === "starred") {
+    screen = (
+      <MotionView key={top.name}>
+        <SearchScreen onBack={pop} starredOnly={top.name === "starred"}
+          onOpen={(conversationId) => setStack([{ name: "tabs" }, { name: "chat", conversationId }])} />
+      </MotionView>
+    );
+  }
   if (top.name === "page") {
     screen = (
       <MotionView key={`page-${top.page}`}>
         <SettingsPage page={top.page} onBack={pop} onPhrase={() => push({ name: "phrase" })}
-          onExplore={() => { setStack([{ name: "tabs" }]); setTab("explore"); }} />
+          onExplore={() => { setStack([{ name: "tabs" }]); setTab("explore"); }}
+          onBlocked={() => push({ name: "page", page: "blocked" })} />
       </MotionView>
     );
   }
   const tabs = screen ? null : (
     <View key="tabs" style={{ flex: 1 }}>
       <MotionView key={tab}>
-        {tab === "chats" ? <ChatsScreen onOpen={openChat} onFindPeople={openPeople} requestCount={requestCount} /> : null}
+        {tab === "chats" ? <ChatsScreen onOpen={openChat} onFindPeople={openPeople} onSearchMessages={() => push({ name: "search" })} requestCount={requestCount} /> : null}
         {tab === "explore" ? <ExploreScreen /> : null}
-        {tab === "profile" ? <ProfileScreen onPage={(page) => push({ name: "page", page })} onPhrase={() => push({ name: "phrase" })} /> : null}
+        {tab === "profile" ? <ProfileScreen onPage={(page) => push({ name: "page", page })} onPhrase={() => push({ name: "phrase" })} onStarred={() => push({ name: "starred" })} /> : null}
       </MotionView>
       <View style={[styles.nav, { paddingBottom: Math.max(insets.bottom, 10) }]} accessibilityRole="tablist">
         {TABS.map((item) => {

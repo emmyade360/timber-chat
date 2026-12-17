@@ -122,6 +122,38 @@ check((await carol.session.authed("/api/explore?radius_km=10")).people.every((p)
 await carol.session.authed("/api/explore", { method: "DELETE" });
 check((await carol.session.authed("/api/me")).explore === false, "turning Explore off removes the spot");
 
+// Blocking: they can't reach you, can't find you, and aren't told.
+await dele.chat.start();
+await ada.chat.requestContact(dele.session.userId);
+await dele.chat.refreshContacts();
+await dele.chat.respond(dele.chat.requests.received[0].id, true);
+await ada.chat.refreshContacts();
+const deleChat = ada.repo.contacts().find((c) => c.id === dele.session.userId)?.conversation_id;
+check(!!deleChat, "ada and dele are contacts");
+await ada.chat.block(dele.session.userId);
+check((await ada.session.authed("/api/blocks")).some((p) => p.id === dele.session.userId), "the blocked list shows dele");
+await dele.chat.refreshContacts();
+check(dele.repo.contacts().length === 0, "dele just sees the contact gone");
+check(await status(dele.session.authed("/api/messages", { method: "POST", body: { conversation_id: deleChat, envelope_version: 2, nonce: "x".repeat(32), ciphertext: "aGk=" } })) === 403, "and can't message that chat any more");
+check(await status(dele.chat.requestContact(ada.session.userId)) === 404, "a new request from dele looks like a missing user");
+check((await dele.chat.search(ada.username)).length === 0, "dele can't find ada in search");
+check((await ada.chat.search(dele.username)).length === 0, "and ada doesn't see dele either");
+await ada.chat.unblock(dele.session.userId);
+check((await dele.chat.search(ada.username)).some((u) => u.id === ada.session.userId), "unblocking makes ada findable again");
+
+// Hiding your online status (tobi connects for this part)
+await tobi.chat.start();
+await until(() => tobi.chat.status === "online");
+await ada.session.authed("/api/me/privacy", { method: "PATCH", body: { hide_online: true } });
+check((await ada.session.authed("/api/me")).hide_online === true, "ada hides her online status");
+await tobi.chat.refreshContacts();
+check(tobi.repo.contactById(ada.session.userId)?.online === false, "tobi sees ada as not online, though she's connected");
+await ada.session.authed("/api/me/privacy", { method: "PATCH", body: { hide_online: false } });
+await tobi.chat.refreshContacts();
+check(tobi.repo.contactById(ada.session.userId)?.online === true, "turning it off shows her online again");
+dele.chat.stop();
+tobi.chat.stop();
+
 ada.chat.stop();
 for (const p of [ada, tobi, carol, dele]) await p.session.authed("/api/me", { method: "DELETE" }).catch(() => {});
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED");

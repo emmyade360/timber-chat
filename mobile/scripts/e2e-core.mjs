@@ -7,6 +7,7 @@
 //
 // Every account it creates is deleted at the end.
 import { createMnemonic, deriveIdentity } from "../src/crypto/identity.ts";
+import { payloads, seal } from "../src/crypto/envelope.ts";
 import { createApi } from "../src/core/api.js";
 import { createSession } from "../src/core/session.js";
 import { createChatClient } from "../src/core/chat.js";
@@ -103,7 +104,7 @@ check(await until(() => ada.repo.outbox().length === 0), "the outbox empties");
 
 // The recipient was away: the message waits on the server
 tobi.chat.stop();
-await until(() => ada.repo.contactById(tobi.session.userId)?.online === false);
+await until(() => ada.repo.contactById(tobi.session.userId)?.online === false, 20000);
 ada.chat.sendText(conversation, "you were away");
 check(await until(() => ada.repo.messages(conversation).at(-1).status === "sent"), "one tick while tobi is away");
 tobi.chat.start();
@@ -120,6 +121,62 @@ check(friends.friends.length === 1 && (await tobi.session.currentToken()) !== be
 const count = tobi.repo.messages(conversation).length;
 check(!tobi.repo.addMessage({ ...tobi.repo.messages(conversation).at(-1), id: "other-id" }), "a re-sent copy is not shown twice");
 check(tobi.repo.messages(conversation).length === count, "message count unchanged");
+
+// Release 1: replies, reactions, edits, deletes, view once, disappearing, forward, search
+const find = (p, body) => p.repo.messages(conversation).find((m) => m.body === body);
+const question = tobi.chat.sendText(conversation, "Jollof or fried rice?");
+check(await until(() => !!find(ada, "Jollof or fried rice?")), "tobi asks");
+const answer = ada.chat.sendText(conversation, "Jollof, always", { replyTo: find(ada, "Jollof or fried rice?") });
+check(await until(() => find(tobi, "Jollof, always")?.reply_to === question.client_id), "ada's reply points at tobi's question on his phone");
+check(find(tobi, "Jollof, always").reply_body === "Jollof or fried rice?", "with the quoted words");
+
+ada.chat.react(conversation, find(ada, "Jollof or fried rice?"), "😂");
+check(await until(() => tobi.repo.reactions(conversation)[question.client_id]?.[0]?.emoji === "😂"), "tobi sees ada's reaction");
+check(!tobi.repo.messages(conversation).some((m) => m.kind === "control") && !ada.repo.outbox().length, "reactions never show as messages, and leave the outbox once sent");
+ada.chat.react(conversation, find(ada, "Jollof or fried rice?"), null);
+check(await until(() => !tobi.repo.reactions(conversation)[question.client_id]), "and sees it taken back");
+
+await until(() => ada.repo.messages(conversation).find((m) => m.client_id === answer.client_id)?.status !== "sending");
+check(ada.chat.editMessage(conversation, ada.repo.messages(conversation).find((m) => m.client_id === answer.client_id), "Jollof, always. Party jollof"), "ada edits her answer");
+check(await until(() => tobi.repo.byClientId(conversation, answer.client_id)?.body === "Jollof, always. Party jollof"), "tobi's copy changes too");
+check(tobi.repo.byClientId(conversation, answer.client_id).edited === true, "marked as edited");
+// A forged edit: tobi seals an "edit" of ADA's message and sends it through the relay.
+const forged = seal({ key: tobi.chat.keyFor(tobi.repo.contactById(ada.session.userId)), conversationId: conversation, senderId: tobi.session.userId,
+  payload: payloads.edit(answer.client_id, "I prefer fried rice") });
+await tobi.session.authed("/api/messages", { method: "POST", body: { conversation_id: conversation, client_id: "forged-edit", ...forged } });
+await sleep(1500);
+check(ada.repo.byClientId(conversation, answer.client_id).body === "Jollof, always. Party jollof", "ada's phone ignores an edit of her message sent by someone else");
+
+ada.chat.deleteForEveryone(conversation, ada.repo.byClientId(conversation, answer.client_id));
+check(await until(() => tobi.repo.byClientId(conversation, answer.client_id)?.deleted === true), "deleted for everyone reaches tobi");
+check(tobi.repo.byClientId(conversation, answer.client_id).body === null, "and the words are gone from his phone");
+
+const secret = ada.chat.sendText(conversation, "the wifi password is jollof123", { once: true });
+check(await until(() => tobi.repo.byClientId(conversation, secret.client_id)?.once === true), "a view-once message arrives");
+check(await until(() => ada.repo.byClientId(conversation, secret.client_id)?.body === null), "ada can't reopen it once it's sent");
+check(tobi.chat.searchMessages("jollof123").length === 0, "it never shows up in search");
+tobi.chat.markOpened(conversation, tobi.repo.byClientId(conversation, secret.client_id));
+check(tobi.repo.byClientId(conversation, secret.client_id).body === null, "opening it wipes it on tobi's phone");
+check(await until(() => ada.repo.byClientId(conversation, secret.client_id)?.opened === true), "and ada sees 'Opened'");
+
+ada.chat.setTimer(conversation, 24 * 3600);
+check(await until(() => tobi.chat.timerFor(conversation) === 24 * 3600), "turning on disappearing messages reaches tobi");
+check(tobi.repo.messages(conversation).some((m) => m.kind === "system" && m.body === "timer:86400"), "with a note in the chat");
+const fleeting = ada.chat.sendText(conversation, "this goes in a day");
+check(await until(() => !!tobi.repo.byClientId(conversation, fleeting.client_id)?.expires_at), "new messages carry their expiry");
+const tomorrow = Date.now() + 25 * 3600 * 1000;
+tobi.repo.deleteExpired(tomorrow);
+ada.repo.deleteExpired(tomorrow);
+check(!tobi.repo.byClientId(conversation, fleeting.client_id) && !ada.repo.byClientId(conversation, fleeting.client_id), "a day later it's gone from both phones");
+ada.chat.setTimer(conversation, 0);
+check(await until(() => tobi.chat.timerFor(conversation) === 0), "and it can be turned off");
+
+check(ada.chat.forward(find(ada, "Jollof or fried rice?"), [conversation]) === 1, "a message can be forwarded");
+check(await until(() => tobi.repo.messages(conversation).some((m) => m.forwarded && m.body === "Jollof or fried rice?")), "and arrives marked as forwarded");
+const starredOne = find(tobi, "See you at 5 then 👋");
+tobi.chat.setStarred(conversation, starredOne, true);
+check(tobi.chat.starred().some((m) => m.id === starredOne.id), "starred messages are listed");
+check(tobi.chat.searchMessages("SEE YOU").some((m) => m.id === starredOne.id), "search finds messages in any case");
 
 // Removal
 await ada.chat.removeContact(tobi.session.userId);

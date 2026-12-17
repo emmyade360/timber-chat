@@ -6,7 +6,7 @@ import Icon, { Ticks } from "../ui/Icon";
 import { colors, fonts, formatTime } from "../ui/theme";
 import ReachCard from "./ReachCard";
 
-export default function ChatsScreen({ onOpen, onFindPeople, requestCount }) {
+export default function ChatsScreen({ onOpen, onFindPeople, onSearchMessages, requestCount }) {
   const { services } = useApp();
   const version = useClientEvents(["messages", "contacts"]);
   useClientEvents(["status"]);
@@ -27,10 +27,16 @@ export default function ChatsScreen({ onOpen, onFindPeople, requestCount }) {
           <T weight="heavy" style={styles.title} accessibilityRole="header">Chats</T>
           <ConnectionDot status={services?.client.status} />
         </View>
-        <View style={styles.search}>
-          <Icon name="search" size={18} color={colors.muted} />
-          <TextInput value={query} onChangeText={setQuery} placeholder="Search chats" placeholderTextColor={colors.muted}
-            accessibilityLabel="Search chats" style={styles.searchInput} autoCorrect={false} />
+        <View style={styles.searchRow}>
+          <View style={styles.search}>
+            <Icon name="search" size={18} color={colors.muted} />
+            <TextInput value={query} onChangeText={setQuery} placeholder="Search chats" placeholderTextColor={colors.muted}
+              accessibilityLabel="Search chats" style={styles.searchInput} autoCorrect={false} />
+          </View>
+          <Pressable onPress={onSearchMessages} accessibilityRole="button" accessibilityLabel="Search messages"
+            style={({ pressed }) => [styles.searchMessages, pressed && { opacity: 0.7 }]}>
+            <Icon name="chats" size={20} color={colors.accent} />
+          </Pressable>
         </View>
       </View>
       <FlatList
@@ -92,7 +98,9 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, gap: 12 },
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   title: { fontSize: 32, letterSpacing: -0.8 },
-  search: { height: 48, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 },
+  searchRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  searchMessages: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  search: { flex: 1, height: 48, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 },
   searchInput: { flex: 1, fontSize: 15, fontFamily: fonts.regular, color: colors.ink, paddingVertical: 0 },
   requests: { marginHorizontal: 20, marginVertical: 8, padding: 14, borderRadius: 20, backgroundColor: colors.accentSoft, flexDirection: "row", alignItems: "center", gap: 10 },
   list: { paddingTop: 8, paddingBottom: 92 },

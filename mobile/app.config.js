@@ -8,7 +8,7 @@ export default {
     name: "TimberChat",
     slug: "timbachat",
     owner: "adejorion",
-    version: "1.0.6",
+    version: "1.0.7",
     // Over-the-air updates (EAS Update): screen and logic changes reach installed
     // phones without a new APK. The runtime version is a fingerprint of the native
     // code, so an update only goes to APKs it's compatible with; a native change

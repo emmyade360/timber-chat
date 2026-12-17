@@ -186,11 +186,13 @@ pub async fn nearby(
     }
     let me = state.store.spot(user.id).await?.ok_or_else(|| ApiError::Conflict("Turn on Explore to see people nearby.".into()))?;
     let (field, cells) = cells_around(me.lat, me.lon, f64::from(radius));
-    let (spots, friends, sent, received) = tokio::try_join!(
+    let (spots, friends, sent, received, blocked, blocking) = tokio::try_join!(
         state.store.spots_in(field, &cells, READ_LIMIT),
         friends_of(&state, user.id),
         state.store.sent_requests(user.id),
         state.store.received_requests(user.id),
+        state.store.blocked_by(user.id),
+        state.store.blocking(user.id),
     )?;
     let fresh_after = Utc::now() - chrono::Duration::days(STALE_DAYS);
     let mut cards: Vec<(f64, Card)> = spots
@@ -198,6 +200,7 @@ pub async fn nearby(
         .filter(|spot| spot.user_id != user.id && spot.updated_at > fresh_after && !friends.contains_key(&spot.user_id))
         .filter(|spot| !sent.iter().any(|request| request.receiver_id == spot.user_id))
         .filter(|spot| !received.iter().any(|request| request.sender_id == spot.user_id))
+        .filter(|spot| !blocked.contains(&spot.user_id) && !blocking.contains(&spot.user_id))
         .filter_map(|spot| {
             let distance = distance_km((me.lat, me.lon), (spot.lat, spot.lon));
             (distance <= f64::from(radius)).then(|| {

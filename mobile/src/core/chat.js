@@ -16,6 +16,18 @@ const CONTACTS_FRESH_MS = 2 * 60 * 1000;
 const PROBE_EVERY_MS = 5000;
 const ACK_BATCH = 500;
 export const MAX_MESSAGE_CHARS = 4000;
+/** Your own messages can be edited for 15 minutes and deleted for everyone for a day. */
+export const EDIT_WINDOW_MS = 15 * 60 * 1000;
+export const DELETE_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Phones' clocks and the server's disagree a little; windows allow for it. */
+const CLOCK_SLACK_MS = 2 * 60 * 1000;
+/** Disappearing messages: off, 24 hours, 7 days, 90 days (seconds). */
+export const TIMER_CHOICES = [0, 24 * 3600, 7 * 24 * 3600, 90 * 24 * 3600];
+const QUOTE_CHARS = 140;
+const EMOJI_CHARS = 16;
+
+const quote = (message) => (message.once ? "View once message" : String(message.body || "").slice(0, QUOTE_CHARS));
+const timerKey = (conversationId) => `timer:${conversationId}`;
 
 export function uuid() {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
@@ -136,27 +148,42 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
         acks.push(item.id);
         continue;
       }
-      let body = null;
-      let messageStatus = "received";
-      try {
-        const payload = open({ key: keyFor(contact), conversationId: item.conversation_id, senderId: item.from, envelope: item });
-        body = payload.t === "text" ? String(payload.body ?? "") : null;
-        if (body === null) messageStatus = "undecryptable";
-      } catch {
-        messageStatus = "undecryptable";
-      }
-      const fresh = repo.addMessage({
+      const base = {
         id: item.id,
         client_id: item.client_id || null,
         conversation_id: item.conversation_id,
         sender_id: item.from,
         mine: false,
-        body,
         created_at: Date.parse(item.created_at) || now(),
-        status: messageStatus,
-      });
-      changed.add(item.conversation_id);
-      if (fresh) received.add(item.conversation_id);
+      };
+      let payload = null;
+      try {
+        payload = open({ key: keyFor(contact), conversationId: item.conversation_id, senderId: item.from, envelope: item });
+      } catch {
+        // Tampered with, or sealed with keys this phone doesn't have: show that, don't hide it.
+        repo.addMessage({ ...base, body: null, status: "undecryptable" });
+        changed.add(item.conversation_id);
+        acks.push(item.id);
+        continue;
+      }
+      if (payload?.t === "text") {
+        const ttl = Number(payload.ttl) > 0 ? Math.min(Number(payload.ttl), TIMER_CHOICES[TIMER_CHOICES.length - 1]) : 0;
+        const fresh = repo.addMessage({
+          ...base,
+          body: String(payload.body ?? ""),
+          status: "received",
+          reply_to: typeof payload.reply_to === "string" ? payload.reply_to.slice(0, 64) : null,
+          reply_from: typeof payload.reply_preview?.from === "string" ? payload.reply_preview.from.slice(0, 64) : null,
+          reply_body: typeof payload.reply_preview?.body === "string" ? payload.reply_preview.body.slice(0, QUOTE_CHARS) : null,
+          forwarded: payload.fwd === true,
+          once: payload.once === true,
+          expires_at: ttl ? base.created_at + ttl * 1000 : null,
+        });
+        changed.add(item.conversation_id);
+        if (fresh) received.add(item.conversation_id);
+      } else if (applyControl(item, payload, base.created_at)) {
+        changed.add(item.conversation_id);
+      }
       acks.push(item.id);
     }
     // Stored first, acknowledged second: a crash in between just re-delivers.
@@ -169,6 +196,61 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     if (changed.size) emit("incoming", [...changed]);
     if (received.size) emit("received", [...received]);
     return [...changed];
+  }
+
+  /**
+   * A reaction, edit, delete, timer change or "opened" from the contact. Each is
+   * checked here, on the phone: only the sender can change their own message, and
+   * only within its window. Kinds this version doesn't know are skipped quietly.
+   */
+  function applyControl(item, payload, sentAt) {
+    const conversationId = item.conversation_id;
+    const target = typeof payload?.message_id === "string" ? repo.byClientId(conversationId, payload.message_id) : null;
+    switch (payload?.t) {
+      case "reaction": {
+        if (!target || target.deleted) return false;
+        const emoji = payload.remove ? null : String(payload.emoji || "").slice(0, EMOJI_CHARS);
+        return repo.setReaction(conversationId, payload.message_id, item.from, emoji || null);
+      }
+      case "edit":
+        if (!target || target.sender_id !== item.from || target.once || sentAt - target.created_at > EDIT_WINDOW_MS + CLOCK_SLACK_MS) return false;
+        return repo.applyEdit(target.id, String(payload.body ?? "").slice(0, MAX_MESSAGE_CHARS));
+      case "delete":
+        if (!target || target.sender_id !== item.from || sentAt - target.created_at > DELETE_WINDOW_MS + CLOCK_SLACK_MS) return false;
+        return repo.applyDelete(target.id);
+      case "opened":
+        return !!target && target.mine && repo.markOpened(target.id);
+      case "timer": {
+        const seconds = Number(payload.seconds);
+        if (!TIMER_CHOICES.includes(seconds)) return false;
+        repo.setValue(timerKey(conversationId), String(seconds));
+        return repo.addMessage({ id: item.id, client_id: item.client_id || null, conversation_id: conversationId, sender_id: item.from, mine: false,
+          body: `timer:${seconds}`, kind: "system", status: "system", seen: true, created_at: sentAt });
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** The sealed payload for an outbox row: a text message, or a control. */
+  function payloadFor(message) {
+    if (message.kind === "control") return JSON.parse(message.payload);
+    return payloads.text(message.body || "", {
+      replyTo: message.reply_to,
+      replyPreview: message.reply_to ? { from: message.reply_from || "", body: message.reply_body || "" } : null,
+      forwarded: message.forwarded,
+      once: message.once,
+      ttl: message.expires_at ? Math.round((message.expires_at - message.created_at) / 1000) : 0,
+    });
+  }
+
+  /** Queues a control message (reaction, edit…) in the outbox, so it survives a bad network too. */
+  function queueControl(conversationId, payload) {
+    const clientId = uuid();
+    const message = { id: clientId, client_id: clientId, conversation_id: conversationId, sender_id: identity.userId, mine: true,
+      body: null, kind: "control", payload: JSON.stringify(payload), created_at: now(), status: "sending" };
+    repo.addMessage(message);
+    trySend(message);
   }
 
   function handleFrame(frame) {
@@ -206,7 +288,7 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
   function trySend(message) {
     const contact = repo.contactByConversation(message.conversation_id);
     if (!contact || !isOpen()) return false;
-    const envelope = seal({ key: keyFor(contact), conversationId: message.conversation_id, senderId: identity.userId, payload: payloads.text(message.body) });
+    const envelope = seal({ key: keyFor(contact), conversationId: message.conversation_id, senderId: identity.userId, payload: payloadFor(message) });
     return send("message.send", { conversation_id: message.conversation_id, client_id: message.client_id, ...envelope });
   }
 
@@ -360,12 +442,18 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
 
     refreshContacts,
 
-    /** Stores the message locally first, so it shows (one clock) even with no connection. */
-    sendText(conversationId, text) {
+    /**
+     * Stores the message locally first, so it shows (one clock) even with no
+     * connection. `replyTo` is the message being answered; `once` makes it view once.
+     */
+    sendText(conversationId, text, { replyTo = null, forwarded = false, once = false } = {}) {
       const body = String(text).trim();
       if (!body) return null;
       if (body.length > MAX_MESSAGE_CHARS) throw new Error(`Messages can be up to ${MAX_MESSAGE_CHARS} characters.`);
       const clientId = uuid();
+      const at = now();
+      const ttl = this.timerFor(conversationId);
+      const quoted = replyTo && !replyTo.deleted && replyTo.client_id ? replyTo : null;
       const message = {
         id: clientId,
         client_id: clientId,
@@ -373,14 +461,99 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
         sender_id: identity.userId,
         mine: true,
         body,
-        created_at: now(),
+        created_at: at,
         status: "sending",
+        reply_to: quoted?.client_id || null,
+        reply_from: quoted?.sender_id || null,
+        reply_body: quoted ? quote(quoted) : null,
+        forwarded,
+        once,
+        expires_at: ttl ? at + ttl * 1000 : null,
       };
       repo.addMessage(message);
       emit("messages", conversationId);
       trySend(message);
       return message;
     },
+
+    /** Your reaction to a message; null takes it back. */
+    react(conversationId, message, emoji) {
+      if (!message?.client_id || message.deleted) return;
+      const clean = emoji ? String(emoji).slice(0, EMOJI_CHARS) : null;
+      repo.setReaction(conversationId, message.client_id, identity.userId, clean);
+      emit("messages", conversationId);
+      queueControl(conversationId, payloads.reaction(message.client_id, clean || "", { remove: !clean }));
+    },
+
+    canEdit: (message) => !!message?.mine && message.kind === "text" && !message.deleted && !message.once && now() - message.created_at < EDIT_WINDOW_MS,
+    canDeleteForEveryone: (message) => !!message?.mine && message.kind === "text" && !message.deleted && now() - message.created_at < DELETE_WINDOW_MS,
+
+    editMessage(conversationId, message, text) {
+      const body = String(text).trim();
+      if (!body || !this.canEdit(message)) return false;
+      if (body.length > MAX_MESSAGE_CHARS) throw new Error(`Messages can be up to ${MAX_MESSAGE_CHARS} characters.`);
+      repo.applyEdit(message.id, body);
+      emit("messages", conversationId);
+      // Not sent yet: the outbox sends the new text anyway.
+      if (message.status !== "sending") queueControl(conversationId, payloads.edit(message.client_id, body));
+      return true;
+    },
+
+    deleteForEveryone(conversationId, message) {
+      if (!this.canDeleteForEveryone(message)) return false;
+      if (message.status === "sending") {
+        repo.removeMessage(message.id); // it never left this phone
+      } else {
+        repo.applyDelete(message.id);
+        queueControl(conversationId, payloads.delete(message.client_id));
+      }
+      emit("messages", conversationId);
+      return true;
+    },
+
+    deleteForMe(conversationId, message) {
+      if (repo.removeMessage(message.id)) emit("messages", conversationId);
+    },
+
+    setStarred(conversationId, message, starred) {
+      if (repo.setStarred(message.id, starred)) emit("messages", conversationId);
+    },
+    starred: () => repo.starred(),
+    searchMessages: (query) => repo.search(query),
+
+    /** Sends a copy of a message to other chats, marked "Forwarded". */
+    forward(message, conversationIds) {
+      if (!message?.body || message.once || message.deleted) return 0;
+      return conversationIds.filter((conversationId) => this.sendText(conversationId, message.body, { forwarded: true })).length;
+    },
+
+    /** Seconds after which new messages in this chat disappear (0 = off). */
+    timerFor: (conversationId) => Number(repo.getValue?.(timerKey(conversationId)) || 0),
+
+    setTimer(conversationId, seconds) {
+      if (!TIMER_CHOICES.includes(seconds) || seconds === this.timerFor(conversationId)) return;
+      repo.setValue(timerKey(conversationId), String(seconds));
+      const id = uuid();
+      repo.addMessage({ id, client_id: id, conversation_id: conversationId, sender_id: identity.userId, mine: true,
+        body: `timer:${seconds}`, kind: "system", status: "system", seen: true, created_at: now() });
+      emit("messages", conversationId);
+      queueControl(conversationId, payloads.timer(seconds));
+    },
+
+    /** A view-once message was read: wipe it here, and tell the sender. */
+    markOpened(conversationId, message) {
+      if (!message?.once || message.mine || !repo.markOpened(message.id)) return;
+      emit("messages", conversationId);
+      if (message.client_id) queueControl(conversationId, payloads.opened(message.client_id));
+    },
+
+    /** Removes disappearing messages whose time is up. */
+    sweepExpired() {
+      const changed = repo.deleteExpired(now());
+      changed.forEach((conversation) => emit("messages", conversation));
+      return changed;
+    },
+    reactions: (conversationId) => repo.reactions(conversationId),
 
     /** The chat is on screen: mark it seen and tell the sender (two ticks on their side). */
     markRead(conversationId) {
@@ -396,6 +569,15 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
       await refreshContacts().catch(() => {});
       return result;
     },
+    blocks: () => session.authed("/api/blocks"),
+    async block(userId) {
+      await session.authed(`/api/blocks/${userId}`, { method: "POST" });
+      await refreshContacts().catch(() => {});
+    },
+    async unblock(userId) {
+      await session.authed(`/api/blocks/${userId}`, { method: "DELETE" });
+    },
+
     async removeContact(userId) {
       await session.authed(`/api/friends/${userId}`, { method: "DELETE" });
       await refreshContacts().catch(() => {});
@@ -416,7 +598,7 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
       for (const message of repo.outbox()) {
         const contact = repo.contactByConversation(message.conversation_id);
         if (!contact) continue;
-        const envelope = seal({ key: keyFor(contact), conversationId: message.conversation_id, senderId: identity.userId, payload: payloads.text(message.body) });
+        const envelope = seal({ key: keyFor(contact), conversationId: message.conversation_id, senderId: identity.userId, payload: payloadFor(message) });
         const sent = await session.authed("/api/messages", { method: "POST", body: { conversation_id: message.conversation_id, client_id: message.client_id, ...envelope } });
         const conversation = repo.markSent(message.client_id, sent.id, Date.parse(sent.sent_at));
         if (conversation) emit("messages", conversation);

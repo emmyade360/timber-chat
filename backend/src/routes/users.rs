@@ -22,6 +22,7 @@ pub struct Me {
     id: Uuid,
     username: String,
     hide_last_seen: bool,
+    hide_online: bool,
     bio: String,
     /// Shown in Explore right now.
     explore: bool,
@@ -35,6 +36,7 @@ pub async fn get_me(State(state): State<AppState>, Extension(user): Extension<Au
         id: me.id,
         username: me.username,
         hide_last_seen: me.hide_last_seen,
+        hide_online: me.hide_online,
         bio: me.bio,
         explore: spot.is_some(),
         created_at: me.created_at,
@@ -65,7 +67,8 @@ pub async fn update_profile(
 
 #[derive(Deserialize)]
 pub struct PrivacyInput {
-    hide_last_seen: bool,
+    hide_last_seen: Option<bool>,
+    hide_online: Option<bool>,
 }
 
 pub async fn update_privacy(
@@ -73,8 +76,15 @@ pub async fn update_privacy(
     Extension(user): Extension<AuthUser>,
     Json(input): Json<PrivacyInput>,
 ) -> Result<Json<Value>, ApiError> {
-    state.store.set_hide_last_seen(user.id, input.hide_last_seen).await?;
-    Ok(Json(json!({ "success": true, "hide_last_seen": input.hide_last_seen })))
+    if let Some(hide) = input.hide_last_seen {
+        state.store.set_hide_last_seen(user.id, hide).await?;
+    }
+    if let Some(hide) = input.hide_online {
+        state.store.set_hide_online(user.id, hide).await?;
+        crate::ws::remember_hide_online(&state, user.id, hide).await;
+    }
+    let me = state.store.user(user.id).await?.ok_or(ApiError::Unauthorized)?;
+    Ok(Json(json!({ "success": true, "hide_last_seen": me.hide_last_seen, "hide_online": me.hide_online })))
 }
 
 /// Deletes the account everywhere on the server and frees the username.

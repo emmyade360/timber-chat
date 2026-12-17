@@ -113,7 +113,7 @@ pub async fn get_friends(State(state): State<AppState>, Extension(user): Extensi
     let mut friends = Vec::new();
     for (friend_id, conversation_id) in friendships {
         let Some(profile) = profiles.get(&friend_id) else { continue };
-        let online = is_online(&state, friend_id).await;
+        let online = !profile.hide_online && is_online(&state, friend_id).await;
         friends.push(Friend {
             id: friend_id,
             username: profile.username.clone(),
@@ -154,6 +154,10 @@ pub async fn send_friend_request(
         return Err(ApiError::BadRequest("You cannot send a request to yourself.".into()));
     }
     if state.store.user(input.receiver_id).await?.is_none() {
+        return Err(ApiError::NotFound("User not found.".into()));
+    }
+    // Blocked either way: the same answer as for a stranger, so blocking stays private.
+    if state.store.blocked_between(user.id, input.receiver_id).await? {
         return Err(ApiError::NotFound("User not found.".into()));
     }
     if friends_of(&state, user.id).await?.contains_key(&input.receiver_id) {
@@ -234,6 +238,50 @@ pub async fn respond_friend_request(
 }
 
 /// Remove a contact. Messages already on the two phones stay there.
+#[derive(Serialize)]
+pub struct Blocked {
+    id: Uuid,
+    username: String,
+}
+
+/// Who this account has blocked.
+pub async fn get_blocks(State(state): State<AppState>, Extension(user): Extension<AuthUser>) -> Result<Json<Vec<Blocked>>, ApiError> {
+    let ids = state.store.blocked_by(user.id).await?;
+    let profiles = state.store.users(&ids).await?;
+    Ok(Json(ids.iter().filter_map(|id| profiles.get(id).map(|p| Blocked { id: *id, username: p.username.clone() })).collect()))
+}
+
+/// Blocks someone: the contact goes, and neither can message, call or find the other.
+pub async fn block_user(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(other_id): Path<Uuid>,
+) -> Result<Json<Value>, ApiError> {
+    if other_id == user.id {
+        return Err(ApiError::BadRequest("You cannot block yourself.".into()));
+    }
+    if !state.limits.allow("block", user.id, 60, Duration::from_secs(60 * 60)).await {
+        return Err(ApiError::TooManyRequests("Too many changes. Try again later.".into()));
+    }
+    if state.store.user(other_id).await?.is_none() {
+        return Err(ApiError::NotFound("User not found.".into()));
+    }
+    state.store.block(user.id, other_id).await?;
+    forget_friends(&state, &[user.id, other_id]).await;
+    // They see it as the contact being removed; being blocked is never announced.
+    publish(&state, EventTarget::User(other_id), "friend.removed", json!({ "by": user.id }));
+    Ok(Json(json!({ "success": true })))
+}
+
+pub async fn unblock_user(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(other_id): Path<Uuid>,
+) -> Result<Json<Value>, ApiError> {
+    state.store.unblock(user.id, other_id).await?;
+    Ok(Json(json!({ "success": true })))
+}
+
 pub async fn remove_friend(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -278,11 +326,14 @@ pub async fn search_users(
     let friends = friends_of(&state, user.id).await?;
     let mine = state.store.sent_requests(user.id).await?;
     let incoming = state.store.pending_requests(user.id, true).await?;
+    // Blocked in either direction: invisible to each other in search.
+    let (blocked, blocking) = tokio::try_join!(state.store.blocked_by(user.id), state.store.blocking(user.id))?;
 
     Ok(Json(
         matches
             .into_iter()
             .filter(|(_, id)| *id != user.id)
+            .filter(|(_, id)| !blocked.contains(id) && !blocking.contains(id))
             // Someone who said no twice stops being findable by that person.
             .filter(|(_, id)| !mine.iter().any(|request| request.receiver_id == *id && request.status == RequestStatus::Blocked))
             .map(|(username, id)| {

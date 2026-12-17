@@ -353,12 +353,40 @@ async fn finish_socket(state: &AppState, user_id: Uuid) {
             Ok(Some(user)) => user.hide_last_seen,
             _ => true,
         };
+        // The database calls above take a moment. If the phone reconnected meanwhile,
+        // its "online" has already gone out, and a late "offline" would contradict it.
+        if is_online(&state, user_id).await {
+            return;
+        }
         publish_presence(&state, user_id, false, (!hidden).then_some(now)).await;
     });
 }
 
+/// Remembers an account's "hide my online status" choice (see AppState).
+pub async fn remember_hide_online(state: &AppState, user_id: Uuid, hide: bool) {
+    state.hide_online.lock().await.insert(user_id, hide);
+}
+
+/// Whether this account hides its online status, from memory when possible.
+async fn hides_online(state: &AppState, user_id: Uuid) -> bool {
+    if let Some(hide) = state.hide_online.lock().await.get(&user_id) {
+        return *hide;
+    }
+    let hide = match state.store.user(user_id).await {
+        Ok(Some(user)) => user.hide_online,
+        // Unknown: say nothing rather than announce someone who may be hidden.
+        _ => true,
+    };
+    remember_hide_online(state, user_id, hide).await;
+    hide
+}
+
 /// Presence is private: only accepted contacts learn about it.
 async fn publish_presence(state: &AppState, user_id: Uuid, online: bool, last_seen: Option<chrono::DateTime<Utc>>) {
+    // Hiding your online status means contacts are told nothing either way.
+    if hides_online(state, user_id).await {
+        return;
+    }
     match friends_of(state, user_id).await {
         Ok(friends) => {
             for friend in friends.keys() {

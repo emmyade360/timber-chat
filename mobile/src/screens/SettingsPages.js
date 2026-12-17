@@ -1,5 +1,5 @@
 // The pages behind each row of the Profile tab.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { incomingCall } from "../../modules/incoming-call";
 import { useApp } from "../app/AppContext";
@@ -25,7 +25,51 @@ function Page({ title, onBack, children, note }) {
   );
 }
 
-function PrivacyPage({ onBack, onExplore }) {
+/** Everyone this account has blocked, with a way to let them back in. */
+function BlockedPage({ onBack }) {
+  const { services } = useApp();
+  const [blocked, setBlocked] = useState(null);
+  const [busy, setBusy] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    services?.client.blocks().then((list) => { if (active) setBlocked(list); }).catch(() => { if (active) setBlocked([]); });
+    return () => { active = false; };
+  }, [services]);
+
+  const unblock = (person) => Alert.alert(
+    `Unblock ${person.username}?`,
+    "They will be able to find you again and send a contact request.",
+    [{ text: "Cancel", style: "cancel" }, { text: "Unblock", onPress: async () => {
+      setBusy(person.id);
+      try {
+        await services.client.unblock(person.id);
+        setBlocked((list) => list.filter((p) => p.id !== person.id));
+      } catch {
+        Alert.alert("Couldn't unblock", "Check your connection and try again.");
+      } finally {
+        setBusy(null);
+      }
+    } }],
+  );
+
+  return (
+    <Page title="Blocked" onBack={onBack} note="Blocked people can't message or call you, and don't see you in search or Explore. They aren't told.">
+      {blocked === null ? <T style={styles.muted}>Loading…</T> : null}
+      {blocked?.length === 0 ? <T style={styles.note}>{"You haven't blocked anyone."}</T> : null}
+      {blocked?.length ? (
+        <Card>
+          {blocked.map((person, index) => (
+            <Row key={person.id} first={index === 0} title={`@${person.username}`}
+              right={<Button label={busy === person.id ? "…" : "Unblock"} small variant="secondary" onPress={() => unblock(person)} />} />
+          ))}
+        </Card>
+      ) : null}
+    </Page>
+  );
+}
+
+function PrivacyPage({ onBack, onExplore, onBlocked }) {
   const { services } = useApp();
   const { me, patch } = useMe(services);
   const [receipts, setReceipts] = useState(readReceiptsOn);
@@ -48,6 +92,9 @@ function PrivacyPage({ onBack, onExplore }) {
   const showLastSeen = (show) => save({ hide_last_seen: !show }, () =>
     services.session.authed("/api/me/privacy", { method: "PATCH", body: { hide_last_seen: !show } }));
 
+  const showOnline = (show) => save({ hide_online: !show }, () =>
+    services.session.authed("/api/me/privacy", { method: "PATCH", body: { hide_online: !show } }));
+
   const leaveExplore = () => save({ explore: false }, () => services.session.authed("/api/explore", { method: "DELETE" }));
 
   const toggleReceipts = (on) => {
@@ -60,6 +107,8 @@ function PrivacyPage({ onBack, onExplore }) {
       <Card>
         <Row first title="Show last seen" subtitle="Contacts see when you were last online"
           right={me ? <Toggle label="Show last seen" disabled={saving} value={!me.hide_last_seen} onValueChange={showLastSeen} /> : <T style={styles.muted}>…</T>} />
+        <Row title="Show when you're online" subtitle="Contacts see the green dot while you're in TimberChat"
+          right={me ? <Toggle label="Show when you're online" disabled={saving} value={!me.hide_online} onValueChange={showOnline} /> : <T style={styles.muted}>…</T>} />
         <Row title="Read receipts" subtitle={receipts ? "Blue ticks: people see when you've read their messages" : "Off: you don't send or see blue ticks"}
           right={<Toggle label="Read receipts" value={receipts} onValueChange={toggleReceipts} />} />
       </Card>
@@ -68,6 +117,9 @@ function PrivacyPage({ onBack, onExplore }) {
           right={me?.explore
             ? <Toggle label="Show me in Explore" disabled={saving} value onValueChange={(on) => { if (!on) leaveExplore(); }} />
             : <Button label="Set up" small onPress={onExplore} />} />
+      </Card>
+      <Card>
+        <LinkRow first icon="shield" title="Blocked" summary="People who can't reach you" onPress={onBlocked} />
       </Card>
     </Page>
   );
@@ -271,8 +323,9 @@ function AccountPage({ onBack }) {
   );
 }
 
-export default function SettingsPage({ page, onBack, onPhrase, onExplore }) {
-  if (page === "privacy") return <PrivacyPage onBack={onBack} onExplore={onExplore} />;
+export default function SettingsPage({ page, onBack, onPhrase, onExplore, onBlocked }) {
+  if (page === "privacy") return <PrivacyPage onBack={onBack} onExplore={onExplore} onBlocked={onBlocked} />;
+  if (page === "blocked") return <BlockedPage onBack={onBack} />;
   if (page === "notifications") return <NotificationsPage onBack={onBack} />;
   if (page === "permissions") return <PermissionsPage onBack={onBack} />;
   if (page === "security") return <SecurityPage onBack={onBack} onPhrase={onPhrase} />;

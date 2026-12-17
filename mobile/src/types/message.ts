@@ -42,6 +42,14 @@ export interface TextPayload extends PayloadBase {
   t: "text";
   body: string;
   quiet?: true;
+  /** What `reply_to` (a message's client id) said, so the quote shows without looking it up. */
+  reply_preview?: { from: string; body: string };
+  /** Forwarded from another chat. */
+  fwd?: true;
+  /** View once: opened a single time, then gone from both phones. */
+  once?: true;
+  /** Disappearing: deleted from both phones this many seconds after it was sent. */
+  ttl?: number;
   /** Set locally by `presentMessages` when an edit has been folded in. */
   edited?: boolean;
 }
@@ -75,6 +83,18 @@ export interface EditPayload extends PayloadBase {
 
 export interface DeletePayload extends PayloadBase {
   t: "delete";
+  message_id: string;
+}
+
+/** Turns disappearing messages on (seconds) or off (0) for the whole chat. */
+export interface TimerPayload extends PayloadBase {
+  t: "timer";
+  seconds: number;
+}
+
+/** The receiver opened a view-once message. */
+export interface OpenedPayload extends PayloadBase {
+  t: "opened";
   message_id: string;
 }
 
@@ -132,6 +152,8 @@ export type MessagePayload =
   | ReactionPayload
   | EditPayload
   | DeletePayload
+  | TimerPayload
+  | OpenedPayload
   | PinPayload
   | DecisionPayload
   | DecisionVotePayload

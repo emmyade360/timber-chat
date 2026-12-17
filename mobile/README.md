@@ -44,6 +44,8 @@ video calls. Built with Expo (SDK 58) and installed as an APK from the TimberCha
   chirp is the sound of the native `messages_chirp` channel. Both stay quiet on
   silent or vibrate and during calls. The tones are original, synthesised by
   `scripts/make-tones.py`.
+- **Hide your online status** (Profile > Privacy): contacts are told nothing about
+  your presence at all, separately from last seen.
 - **Explore** (opt-in, 18+): approximate location only (`ACCESS_COARSE_LOCATION`;
   precise and background location are blocked), rounded to ~1 km on the server.
   Swipe right sends a contact request; swipe left hides someone for a week.
@@ -58,6 +60,19 @@ video calls. Built with Expo (SDK 58) and installed as an APK from the TimberCha
   survives restarting the app. Calls still show above the lock, screen readers
   can't reach what's under it, and "Hide in recent apps" blanks the app-switcher
   card. Forgot the PIN? The 12-word phrase turns the lock off.
+- **In a chat**: press and hold a message for reactions, Reply, Forward, Star,
+  Copy, Edit (15 minutes) and Delete (for everyone within a day, or just here).
+  Each change travels as its own sealed message, and the receiving phone checks
+  it (only the sender may edit or delete their own message, inside its window).
+- **View once** (the eye in the composer): the text is wiped on both phones once
+  it's opened, and never appears in search or notifications.
+- **Disappearing messages** per chat (24 hours, 7 days, 90 days), set from the
+  chat's options; both phones delete at the same moment, with a sweep every minute.
+- **Search** every chat from the chat list, and **Starred messages** in Profile.
+  Both read only this phone's database.
+- **Blocking** (press and hold a contact): the friendship goes, they can't
+  message, call, search or see you in Explore, and they aren't told. Profile >
+  Privacy > Blocked lists them.
 - **Read receipts** can be turned off in Profile > Privacy; off means you neither
   send nor see blue ticks.
 - **Sign-in** plays the night-to-dawn sequence (at least 12 seconds) while the app

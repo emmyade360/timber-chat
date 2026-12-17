@@ -46,8 +46,78 @@ function contract(name, repo) {
   check(repo.contacts().length === 1 && repo.contactByConversation("c1") === null, "a removed contact leaves the list");
   rows = repo.conversations();
   check(rows.some((r) => r.contact.id === "u1" && r.contact.removed && r.last), "but the chat history stays");
+  // Release 1: reactions, edits, deletes, stars, view once, disappearing, search.
+  repo.replaceContacts([contact("u2", "ada", "c2")]);
+  repo.addMessage({ id: "a1", client_id: "ca1", conversation_id: "c2", sender_id: "u2", mine: false, body: "Lunch at 1? 100% sure_", created_at: 1000, status: "received" });
+  repo.addMessage({ id: "b1", client_id: "b1", conversation_id: "c2", sender_id: "me", mine: true, body: "Yes", created_at: 1100, status: "sent",
+    reply_to: "ca1", reply_from: "u2", reply_body: "Lunch at 1?", forwarded: true });
+  const reply = repo.messages("c2").find((m) => m.id === "b1");
+  check(reply.reply_to === "ca1" && reply.reply_body === "Lunch at 1?" && reply.forwarded === true && reply.deleted === false, "replies and forwards keep their details");
+  check(repo.byClientId("c2", "ca1")?.id === "a1" && repo.byClientId("c1", "ca1") === null, "a message is found by its client id, in its own chat only");
+
+  repo.addMessage({ id: "ctl1", client_id: "ctl1", conversation_id: "c2", sender_id: "me", mine: true, body: null, kind: "control", payload: "{}", created_at: 1200, status: "sending" });
+  check(repo.outbox().some((m) => m.id === "ctl1") && !repo.messages("c2").some((m) => m.id === "ctl1"), "a reaction waits in the outbox but never shows as a bubble");
+  check(repo.conversations().find((r) => r.contact.id === "u2").last.id === "b1", "and isn't the chat's last message");
+  check(repo.markSent("ctl1", "srv-ctl", 1250) === "c2" && !repo.outbox().some((m) => m.id === "ctl1"), "once delivered it's gone");
+
+  repo.setReaction("c2", "ca1", "me", "👍");
+  repo.setReaction("c2", "ca1", "u2", "❤️");
+  repo.setReaction("c2", "ca1", "me", "😂");
+  let reacts = repo.reactions("c2").ca1 || [];
+  check(reacts.length === 2 && reacts.some((r) => r.sender_id === "me" && r.emoji === "😂"), "one reaction each, and a new one replaces yours");
+  repo.setReaction("c2", "ca1", "u2", null);
+  check((repo.reactions("c2").ca1 || []).length === 1, "a reaction can be taken back");
+
+  check(repo.applyEdit("b1", "Yes, at 1") && repo.messages("c2").find((m) => m.id === "b1").edited === true, "an edit changes the text and says so");
+  check(repo.setStarred("a1", true) && repo.starred().map((m) => m.id).join() === "a1", "starred messages are listed");
+  check(repo.applyDelete("a1"), "deleted for everyone");
+  const gone = repo.messages("c2").find((m) => m.id === "a1");
+  check(gone.deleted === true && gone.body === null && gone.starred === false, "leaves a 'deleted' row without its text");
+  check(!(repo.reactions("c2").ca1), "and takes its reactions with it");
+  check(!repo.applyEdit("a1", "sneaky"), "a deleted message can't be edited back");
+  check(repo.removeMessage("b1") && !repo.messages("c2").some((m) => m.id === "b1"), "delete for me removes it from this phone");
+
+  repo.addMessage({ id: "o1", client_id: "o1", conversation_id: "c2", sender_id: "me", mine: true, body: "secret", once: true, created_at: 1300, status: "sending" });
+  repo.markSent("o1", "srv-o1", 1310);
+  check(repo.messages("c2").find((m) => m.id === "o1").body === null, "the sender can't reopen a view-once message");
+  repo.addMessage({ id: "o2", client_id: "co2", conversation_id: "c2", sender_id: "u2", mine: false, body: "for your eyes", once: true, created_at: 1400, status: "received" });
+  check(repo.markOpened("o2") && repo.messages("c2").find((m) => m.id === "o2").body === null, "opening a view-once message wipes it");
+  check(!repo.markOpened("o2"), "it opens only once");
+
+  repo.addMessage({ id: "t1", client_id: "ct1", conversation_id: "c2", sender_id: "u2", mine: false, body: "brb", created_at: 1500, status: "received", expires_at: 5000 });
+  check(repo.deleteExpired(4999).length === 0 && repo.deleteExpired(5000).join() === "c2", "disappearing messages go at their time");
+  check(!repo.messages("c2").some((m) => m.id === "t1"), "and are really gone");
+
+  repo.addMessage({ id: "s1", client_id: "cs1", conversation_id: "c2", sender_id: "u2", mine: false, body: "Meet at the ROOFTOP 50% off", created_at: 1600, status: "received" });
+  check(repo.search("rooftop").map((m) => m.id).join() === "s1", "search ignores case");
+  check(repo.search("50%").length === 1 && repo.search("%").length === 1 && repo.search("_").length === 0, "% and _ are plain characters");
+  check(repo.search("secret").length === 0 && repo.search("eyes").length === 0, "view-once text never shows in search");
+
   repo.clear();
   check(repo.conversations().length === 0 && repo.contacts().length === 0, "sign-out clears everything");
+  check(Object.keys(repo.reactions("c2")).length === 0, "reactions included");
+}
+
+// A phone updating from 1.0.x: its chat database has the first schema. Opening it
+// must add the new columns and keep every message.
+{
+  console.log("\nupgrading an old database");
+  const { DatabaseSync } = await import("node:sqlite");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const dir = mkdtempSync("/tmp/timber-repo-");
+  const path = `${dir}/old.db`;
+  const old = new DatabaseSync(path);
+  old.exec(`CREATE TABLE messages (id TEXT PRIMARY KEY NOT NULL, server_id TEXT, client_id TEXT, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL,
+    mine INTEGER NOT NULL, body TEXT, created_at INTEGER NOT NULL, status TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, receipt_sent INTEGER NOT NULL DEFAULT 0);
+    INSERT INTO messages VALUES ('old1', 'srv', 'c-old1', 'c9', 'u9', 0, 'from 1.0.6', 10, 'received', 1, 1);`);
+  old.close();
+  const upgraded = createSqliteRepo(path);
+  const kept = upgraded.messages("c9");
+  check(kept.length === 1 && kept[0].body === "from 1.0.6" && kept[0].kind === "text" && kept[0].deleted === false, "old messages survive with the new fields filled in");
+  upgraded.setReaction("c9", "c-old1", "me", "🙏");
+  check((upgraded.reactions("c9")["c-old1"] || []).length === 1, "and can be reacted to");
+  check(createSqliteRepo(path).messages("c9").length === 1, "opening it again changes nothing");
+  rmSync(dir, { recursive: true, force: true });
 }
 
 contract("memory store", createMemoryRepo());
