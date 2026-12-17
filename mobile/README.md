@@ -1,7 +1,7 @@
-# TimbaChat for Android
+# TimberChat for Android
 
-The TimbaChat app: private one-to-one chats that live on the phone, with voice and
-video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat site.
+The TimberChat app: private one-to-one chats that live on the phone, with voice and
+video calls. Built with Expo (SDK 58) and installed as an APK from the TimberChat site.
 
 ## How it works
 
@@ -51,6 +51,13 @@ video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat
   phone; the recovery phrase restores the account). Signing out removes the
   Explore card, every notification and the text kept for them. The recovery
   phrase can't be screenshotted, and keyboards are told not to learn it.
+- **App lock** (Profile > Security, off by default): a 4-digit PIN, stored only as
+  a salted PBKDF2 hash in the keystore (`src/core/appLock.js`, tested by
+  `npm run test:lock`). It locks immediately, after 1 minute or after 30 minutes
+  in the background; wrong PINs cost a growing wait (30 s from the fifth) that
+  survives restarting the app. Calls still show above the lock, screen readers
+  can't reach what's under it, and "Hide in recent apps" blanks the app-switcher
+  card. Forgot the PIN? The 12-word phrase turns the lock off.
 - **Read receipts** can be turned off in Profile > Privacy; off means you neither
   send nor see blue ticks.
 - **Sign-in** plays the night-to-dawn sequence (at least 12 seconds) while the app

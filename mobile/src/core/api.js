@@ -1,4 +1,4 @@
-// HTTP calls to the TimbaChat relay. Platform-free: the app and the Node tests share it.
+// HTTP calls to the TimberChat relay. Platform-free: the app and the Node tests share it.
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -35,7 +35,7 @@ export function createApi({ baseUrl, fetchImpl = globalThis.fetch, timeoutMs = 1
     } catch (error) {
       if (error instanceof ApiError) throw error;
       // Offline, DNS, or a server that is still waking up.
-      throw new ApiError(0, "Can't reach TimbaChat right now.");
+      throw new ApiError(0, "Can't reach TimberChat right now.");
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", abort);

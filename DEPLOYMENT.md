@@ -1,4 +1,4 @@
-# Deploying TimbaChat
+# Deploying TimberChat
 
 Three parts: the **backend** on Render, the **landing page** on Vercel, and the
 **Android app** built with EAS and served from the landing page. Pushing to `main`
@@ -31,7 +31,7 @@ message or call sent to it wakes it, and that message's push goes out then.
 
 ## Firebase
 
-TimbaChat shares a Firebase project with other apps safely: the backend writes only
+TimberChat shares a Firebase project with other apps safely: the backend writes only
 collections starting with `FIRESTORE_PREFIX`, and phones never talk to Firestore.
 
 1. Firestore must be enabled (native mode).
@@ -67,7 +67,7 @@ npx eas-cli build -p android --profile apk     # prints a download link for the 
 cd ..
 node scripts/publish-apk.mjs <APK path or the EAS download link>
 git add frontend/public/timbachat.apk frontend/public/apk.json
-git commit -m "feat(app): publish TimbaChat <version>"
+git commit -m "feat(app): publish TimberChat <version>"
 git push                                           # Vercel deploys the new download
 ```
 
@@ -86,7 +86,7 @@ uncached: that file retires the old web app's service worker for returning visit
 The old web app and its Supabase database stop being used when this branch reaches
 `main`. In order:
 
-1. Create the TimbaChat service account and add the Render variables above.
+1. Create the TimberChat service account and add the Render variables above.
 2. Merge to `main`; wait for Render to report healthy and for Vercel to deploy.
 3. Build the APK, publish it as above, and push.
 4. When everything works, pause or delete the Supabase project.

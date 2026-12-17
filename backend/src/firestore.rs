@@ -1,7 +1,7 @@
 //! A small Firestore REST client.
 //!
 //! Only the backend talks to Firestore; phones never do. Every collection name
-//! carries `FIRESTORE_PREFIX` (`timba_` in production), so TimbaChat lives beside
+//! carries `FIRESTORE_PREFIX` (`timba_` in production), so TimberChat lives beside
 //! other data in the same Firebase project without touching it, and tests can run
 //! against a throwaway prefix.
 

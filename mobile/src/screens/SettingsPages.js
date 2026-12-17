@@ -1,12 +1,15 @@
 // The pages behind each row of the Profile tab.
 import { useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { incomingCall } from "../../modules/incoming-call";
 import { useApp } from "../app/AppContext";
+import { AUTO_LOCK } from "../core/appLock";
+import { appLock, useAppLock } from "../services/appLock";
 import { useMe } from "../services/me";
 import { usePermissions } from "../services/permissions";
 import { readReceiptsOn, setReadReceipts } from "../services/prefs";
 import { Button, Card, Header, LinkRow, PermissionCard, Row, Screen, T, Toggle } from "../ui/components";
+import PinPad from "../ui/PinPad";
 import Icon from "../ui/Icon";
 import { colors } from "../ui/theme";
 
@@ -53,7 +56,7 @@ function PrivacyPage({ onBack, onExplore }) {
   };
 
   return (
-    <Page title="Privacy" onBack={onBack} note="Your messages are sealed on your phone. TimbaChat's server can't read them, and keeps nothing once they're delivered.">
+    <Page title="Privacy" onBack={onBack} note="Your messages are sealed on your phone. TimberChat's server can't read them, and keeps nothing once they're delivered.">
       <Card>
         <Row first title="Show last seen" subtitle="Contacts see when you were last online"
           right={me ? <Toggle label="Show last seen" disabled={saving} value={!me.hide_last_seen} onValueChange={showLastSeen} /> : <T style={styles.muted}>…</T>} />
@@ -107,7 +110,7 @@ function PermissionsPage({ onBack }) {
   const { services } = useApp();
   const permissions = usePermissions(services?.session);
   return (
-    <Page title="Permissions" onBack={onBack} note="Allowed ones can be changed in Android's settings for TimbaChat. Tap one to go there.">
+    <Page title="Permissions" onBack={onBack} note="Allowed ones can be changed in Android's settings for TimberChat. Tap one to go there.">
       <Card>
         {permissions.items.map((item, index) => {
           const allowed = permissions.allowed[item.key];
@@ -124,14 +127,105 @@ function PermissionsPage({ onBack }) {
   );
 }
 
+/**
+ * Turning the lock on, off, or changing the PIN, one keypad at a time:
+ * "off" and "check" ask for the current PIN; "new" then "confirm" set one.
+ */
+function PinFlow({ mode, onDone, onCancel }) {
+  const [step, setStep] = useState(mode === "on" ? "new" : "check");
+  const [first, setFirst] = useState(null);
+  const [mismatch, setMismatch] = useState(false);
+  const copy = {
+    check: ["Enter your current PIN", mode === "off" ? "to turn the lock off" : "before choosing a new one"],
+    new: ["Choose a 4-digit PIN", "You'll type it to open TimberChat"],
+    confirm: ["Type it again", "to make sure it's right"],
+  }[step];
+
+  const complete = async (pin) => {
+    if (step === "check") {
+      const result = await appLock.unlock(pin);
+      if (!result.ok) return result;
+      if (mode === "off") {
+        await appLock.turnOff();
+        onDone("The lock is off");
+        return { ok: true };
+      }
+      setStep("new");
+      return { ok: true };
+    }
+    if (step === "new") {
+      setMismatch(false);
+      setFirst(pin);
+      setStep("confirm");
+      return { ok: true };
+    }
+    if (pin !== first) {
+      setMismatch(true);
+      setStep("new");
+      setFirst(null);
+      return { ok: true }; // the new keypad below says why
+    }
+    if (mode === "on") await appLock.turnOn(pin);
+    else await appLock.changePin(pin);
+    onDone(mode === "on" ? "The lock is on" : "Your PIN is changed");
+    return { ok: true };
+  };
+
+  return (
+    <Screen>
+      <Header title="App lock" onBack={onCancel} />
+      {/* A new keypad per step, so each starts empty. */}
+      <PinPad key={step} title={copy[0]} subtitle={copy[1]} onComplete={complete}
+        initialWaitMs={step === "check" ? appLock.waitLeft() : 0}
+        initialError={step === "new" && mismatch ? "Those didn't match. Choose your PIN again." : null} />
+    </Screen>
+  );
+}
+
 function SecurityPage({ onBack, onPhrase }) {
   const { account } = useApp();
+  const lock = useAppLock();
+  const [flow, setFlow] = useState(null); // "on" | "off" | "change"
+  const [done, setDone] = useState(null);
+
+  if (flow) {
+    return <PinFlow mode={flow} onCancel={() => setFlow(null)} onDone={(message) => { setFlow(null); setDone(message); }} />;
+  }
+
   return (
     <Page title="Security & recovery" onBack={onBack}
       note="There's no password. Your account is a key kept on this phone; the 12 words rebuild it on a new phone. Chats themselves are never backed up.">
       <Card>
+        <Row first title="App lock" subtitle={lock.enabled ? "A 4-digit PIN opens TimberChat. Calls can still be answered." : "Off: anyone holding your phone can open TimberChat"}
+          right={<Toggle label="App lock" value={lock.enabled} onValueChange={(on) => { setDone(null); setFlow(on ? "on" : "off"); }} />} />
+        {lock.enabled ? (
+          <>
+            <View style={styles.lockAfter}>
+              <T weight="semibold" style={{ fontSize: 15 }}>Lock automatically</T>
+              <View style={styles.choices} accessibilityRole="radiogroup">
+                {AUTO_LOCK.map((option) => {
+                  const on = lock.autoLockMs === option.ms;
+                  return (
+                    <Pressable key={option.ms} onPress={() => appLock.setOptions({ autoLockMs: option.ms })}
+                      accessibilityRole="radio" accessibilityState={{ selected: on }}
+                      style={[styles.choice, on && styles.choiceOn]}>
+                      <T weight={on ? "bold" : "medium"} style={{ fontSize: 13, color: on ? colors.onAccent : colors.ink }}>{option.label}</T>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+            <Row title="Hide in recent apps" subtitle="Chats don't show in the app switcher. This also blocks screenshots."
+              right={<Toggle label="Hide in recent apps" value={lock.hideInRecents} onValueChange={(on) => appLock.setOptions({ hideInRecents: on })} />} />
+            <LinkRow icon="key" title="Change PIN" summary="Check the current PIN, then choose a new one" onPress={() => { setDone(null); setFlow("change"); }} />
+          </>
+        ) : null}
+      </Card>
+      {done ? <T style={styles.done} accessibilityLiveRegion="polite">{done}.</T> : null}
+      <Card>
         <LinkRow first icon="key" title="Recovery phrase" summary={account?.backedUp ? "Saved. View it again" : "Not saved yet. Write it down now"} onPress={onPhrase} />
       </Card>
+      {lock.enabled ? <T style={styles.note}>Forgot the PIN? The lock screen can turn it off with your 12-word recovery phrase.</T> : null}
     </Page>
   );
 }
@@ -141,7 +235,7 @@ function AccountPage({ onBack }) {
   const [busy, setBusy] = useState(false);
 
   const signOut = () => Alert.alert(
-    "Sign out of TimbaChat?",
+    "Sign out of TimberChat?",
     account?.backedUp
       ? "Your chats are deleted from this phone. You can sign back in with your 12-word recovery phrase."
       : "You haven't saved your recovery phrase. Signing out deletes your account from this phone and you won't be able to get it back.",
@@ -158,7 +252,7 @@ function AccountPage({ onBack }) {
           await actions.deleteAccount();
         } catch {
           setBusy(false);
-          Alert.alert("Couldn't delete your account", "TimbaChat needs a connection for this. Try again when you're online.");
+          Alert.alert("Couldn't delete your account", "TimberChat needs a connection for this. Try again when you're online.");
         }
       },
     }],
@@ -171,7 +265,7 @@ function AccountPage({ onBack }) {
       </Card>
       <Card>
         <LinkRow first icon="logout" title="Sign out" summary="Removes your account and chats from this phone" onPress={signOut} right={null} />
-        <LinkRow icon="trash" danger title={busy ? "Deleting…" : "Delete account"} summary="Frees your username on TimbaChat" onPress={busy ? undefined : remove} right={null} />
+        <LinkRow icon="trash" danger title={busy ? "Deleting…" : "Delete account"} summary="Frees your username on TimberChat" onPress={busy ? undefined : remove} right={null} />
       </Card>
     </Page>
   );
@@ -188,6 +282,11 @@ export default function SettingsPage({ page, onBack, onPhrase, onExplore }) {
 const styles = StyleSheet.create({
   body: { padding: 16, paddingTop: 4, gap: 14, paddingBottom: 32 },
   note: { fontSize: 13, lineHeight: 19, color: colors.muted, paddingHorizontal: 6 },
+  done: { fontSize: 14, color: colors.online, paddingHorizontal: 6 },
+  lockAfter: { paddingHorizontal: 18, paddingVertical: 16, gap: 10, borderTopWidth: 1, borderTopColor: colors.line },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  choice: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.field, minHeight: 40, justifyContent: "center" },
+  choiceOn: { backgroundColor: colors.accent },
   muted: { color: colors.muted },
   allowed: { flexDirection: "row", alignItems: "center", gap: 4 },
   allowButton: { height: 30, paddingHorizontal: 14, borderRadius: 15, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },

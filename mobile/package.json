@@ -39,6 +39,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test:connection": "node --test scripts/connection.test.mjs",
+    "test:lock": "node --test scripts/app-lock.test.mjs",
     "test:storage": "node --import ./scripts/support/hooks.mjs scripts/repo-contract.mjs",
     "start": "expo start",
     "android": "expo run:android",

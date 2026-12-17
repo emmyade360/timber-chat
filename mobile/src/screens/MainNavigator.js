@@ -4,6 +4,7 @@ import { AppState, BackHandler, Pressable, StyleSheet, View } from "react-native
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { incomingCall } from "../../modules/incoming-call";
 import { useApp, useCall, useClientEvents } from "../app/AppContext";
+import { useAppLock } from "../services/appLock";
 import { conversationFrom } from "../services/push";
 import { MotionView, T } from "../ui/components";
 import Icon from "../ui/Icon";
@@ -12,6 +13,7 @@ import CallScreen from "./CallScreen";
 import ChatScreen from "./ChatScreen";
 import ChatsScreen from "./ChatsScreen";
 import ExploreScreen from "./ExploreScreen";
+import LockScreen from "./LockScreen";
 import PeopleScreen from "./PeopleScreen";
 import PhraseScreen from "./PhraseScreen";
 import ProfileScreen from "./ProfileScreen";
@@ -31,6 +33,8 @@ export default function MainNavigator() {
   const [minimizedId, setMinimizedId] = useState(null);
   const [minimizeSignal, setMinimizeSignal] = useState(0);
   const insets = useSafeAreaInsets();
+  const lock = useAppLock();
+  const showLock = !lock.ready || lock.locked;
   useClientEvents(["requests"]);
   const requestCount = services?.client.requests.received.length || 0;
   const handled = useRef(null);
@@ -58,6 +62,7 @@ export default function MainNavigator() {
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       const current = services?.calls.current;
+      if (showLock && !(current && current.id !== minimizedId)) return false; // leave the app; nothing behind the lock moves
       if (current && current.id !== minimizedId) {
         // Back tucks a live call away; a ringing call needs Accept or Decline.
         if (current.state !== "ringing" || current.direction === "outgoing") setMinimizeSignal((n) => n + 1);
@@ -74,7 +79,7 @@ export default function MainNavigator() {
       return false;
     });
     return () => sub.remove();
-  }, [tab, services, stack.length, minimizedId]);
+  }, [tab, services, stack.length, minimizedId, showLock]);
 
   // Reconnect without covering cached chats or making a separate health request.
   useEffect(() => {
@@ -154,7 +159,12 @@ export default function MainNavigator() {
   // its state kept) when you move between tabs and chats while it's minimised.
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
-      {screen || tabs}
+      {/* While locked, screen readers can't reach what's under the lock either. */}
+      <View style={{ flex: 1 }} collapsable={false} importantForAccessibility={showLock ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={showLock}>
+        {screen || tabs}
+      </View>
+      {/* Above the chats, under any call: a locked phone can still answer. */}
+      {showLock ? (lock.ready ? <LockScreen /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.ground, zIndex: 40 }]} />) : null}
       {callLayer}
     </View>
   );

@@ -39,7 +39,7 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
         SimpleNotifier.show(
           this,
           if (request) "friend-requests" else "friend-accepted-$who",
-          "TimbaChat",
+          "TimberChat",
           if (request) "$who wants to connect" else "$who accepted your request",
           if (request) SimpleNotifier.TARGET_PEOPLE else SimpleNotifier.TARGET_CHATS,
         )

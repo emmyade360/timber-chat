@@ -102,10 +102,26 @@ pub async fn is_ringing_for(state: &AppState, call_id: Uuid, callee: Uuid) -> bo
         .is_some_and(|call| call.callee == callee && !call.answered && call.started.elapsed() < RING_WINDOW)
 }
 
+/// A call id is only valid for the conversation and two accounts that created
+/// it.  Without this binding, a participant could reuse a call id with a
+/// different accepted conversation and misroute sealed signalling or hang up
+/// an unrelated call.
+pub async fn validate_route(state: &AppState, call_id: Uuid, user: Uuid, peer: Uuid, conversation_id: &str) -> Result<(), ApiError> {
+    let calls = state.calls.lock().await;
+    let valid = calls.get(&call_id).is_some_and(|call| route_matches(call, user, peer, conversation_id));
+    valid.then_some(()).ok_or_else(|| ApiError::NotFound("That call does not belong to this conversation.".into()))
+}
+
+fn route_matches(call: &PendingCall, user: Uuid, peer: Uuid, conversation_id: &str) -> bool {
+    call.conversation_id == conversation_id
+        && ((call.caller.id == user && call.callee == peer) || (call.caller.id == peer && call.callee == user))
+}
+
 /// The callee's phone is ringing: the caller's screen moves from "Calling…" to
 /// "Ringing…". Only the callee of a call that is still ringing can say so.
 pub async fn report_ringing(state: &AppState, user: Uuid, conversation_id: &str, call_id: Uuid) -> Result<(), ApiError> {
     let peer = peer_in_conversation(state, user, conversation_id).await?;
+    validate_route(state, call_id, user, peer, conversation_id).await?;
     if !is_ringing_for(state, call_id, user).await {
         return Err(ApiError::NotFound("That call has ended.".into()));
     }
@@ -175,4 +191,35 @@ pub async fn get_pending_calls(State(state): State<AppState>, Extension(user): E
             })
             .collect(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pending(caller: Uuid, callee: Uuid) -> PendingCall {
+        PendingCall {
+            conversation_id: "conversation-a".into(),
+            caller: AuthUser { id: caller, username: "caller".into() },
+            callee,
+            media: "audio",
+            offer: SealedSignal { version: 2, nonce: vec![0; 24], ciphertext: vec![1] },
+            caller_candidates: Vec::new(),
+            answered: false,
+            started: Instant::now(),
+        }
+    }
+
+    #[test]
+    fn call_route_requires_the_original_conversation_and_pair() {
+        let caller = Uuid::new_v4();
+        let callee = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let call = pending(caller, callee);
+
+        assert!(route_matches(&call, caller, callee, "conversation-a"));
+        assert!(route_matches(&call, callee, caller, "conversation-a"));
+        assert!(!route_matches(&call, caller, callee, "conversation-b"));
+        assert!(!route_matches(&call, caller, other, "conversation-a"));
+    }
 }

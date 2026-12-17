@@ -556,6 +556,7 @@ async fn relay_call_offer(state: &AppState, user: &AuthUser, input: CallOfferInp
 async fn relay_call_answer(state: &AppState, user: &AuthUser, input: CallSignalInput) -> Result<(), ApiError> {
     let signal = sealed(input.signal)?;
     let peer = peer_in_conversation(state, user.id, &input.conversation_id).await?;
+    calls::validate_route(state, input.call_id, user.id, peer, &input.conversation_id).await?;
     calls::mark_answered(state, input.call_id, user.id).await?;
     publish(state, EventTarget::User(peer), "call.answer", signal_payload(&input.conversation_id, input.call_id, user.id, &signal));
     Ok(())
@@ -564,6 +565,7 @@ async fn relay_call_answer(state: &AppState, user: &AuthUser, input: CallSignalI
 async fn relay_call_ice_candidate(state: &AppState, user: &AuthUser, input: CallSignalInput) -> Result<(), ApiError> {
     let signal = sealed(input.signal)?;
     let peer = peer_in_conversation(state, user.id, &input.conversation_id).await?;
+    calls::validate_route(state, input.call_id, user.id, peer, &input.conversation_id).await?;
     // Held for a callee whose app is still waking up from the push.
     calls::queue_caller_candidate(state, input.call_id, user.id, signal.clone()).await;
     publish(state, EventTarget::User(peer), "call.ice-candidate", signal_payload(&input.conversation_id, input.call_id, user.id, &signal));
@@ -572,6 +574,7 @@ async fn relay_call_ice_candidate(state: &AppState, user: &AuthUser, input: Call
 
 async fn relay_call_end(state: &AppState, user: &AuthUser, input: CallEndInput) -> Result<(), ApiError> {
     let peer = peer_in_conversation(state, user.id, &input.conversation_id).await?;
+    calls::validate_route(state, input.call_id, user.id, peer, &input.conversation_id).await?;
     let reason = input.reason.unwrap_or_else(|| "hangup".into());
     if !matches!(reason.as_str(), "hangup" | "declined" | "busy" | "unavailable" | "no_answer" | "failed") {
         return Err(ApiError::BadRequest("Invalid call end reason.".into()));

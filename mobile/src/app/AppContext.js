@@ -10,6 +10,7 @@ import { createSession } from "../core/session.js";
 import { sharedRepo as repo } from "../data/sharedRepo.js";
 import { createKeys, loadAccount, markBackedUp, markRegistered, restoreKeys, wipeAccount } from "../data/identityStore.js";
 import { notifyConversation, setLiveServices } from "../services/background.js";
+import { appLock, initAppLock } from "../services/appLock.js";
 import { clearMe } from "../services/me.js";
 import { sounds } from "../services/sounds.js";
 import { unregisterDevice } from "../services/push.js";
@@ -76,8 +77,9 @@ export function AppProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    loadAccount()
-      .then((loaded) => {
+    // Read before anything shows, so a locked app never flashes its chats.
+    Promise.all([loadAccount(), initAppLock()])
+      .then(([loaded]) => {
         if (loaded) {
           setAccount(loaded);
           build(loaded.identity);
@@ -123,6 +125,7 @@ export function AppProvider({ children }) {
     }
     repo().clear();
     incomingCall.clearAllNotifications();
+    await appLock.wipe().catch(() => {});
     await wipeAccount();
     setLiveServices(null);
     clearMe();

@@ -19,7 +19,7 @@ const ENDED = {
   unreachable: "Not reachable right now",
   failed: "The connection dropped",
   offline: "You're offline",
-  "no-permission": "TimbaChat needs the microphone (and camera for video). Allow them in Settings.",
+  "no-permission": "TimberChat needs the microphone (and camera for video). Allow them in Settings.",
 };
 
 const duration = (ms) => {

@@ -1,4 +1,4 @@
-"""Synthesises TimbaChat's message tones (original sounds, made from scratch here).
+"""Synthesises TimberChat's message tones (original sounds, made from scratch here).
 
   python3 scripts/make-tones.py    # needs ffmpeg; writes the module's res/raw/*.ogg
 

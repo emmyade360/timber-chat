@@ -1,6 +1,6 @@
 # timbachat.vercel.app
 
-The TimbaChat landing page: what the app is, how to install it, and the Android
+The TimberChat landing page: what the app is, how to install it, and the Android
 download. Static HTML and CSS built with Vite, a self-hosted font, and no
 third-party requests.
 

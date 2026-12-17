@@ -5,7 +5,7 @@
 //! issued. The server can verify that signature but could never produce one.
 //!
 //! Challenges, sessions and socket tickets live only in this process's memory.
-//! TimbaChat runs as a single instance, and a restart costs each phone one silent
+//! TimberChat runs as a single instance, and a restart costs each phone one silent
 //! re-login with the key it already holds, so nothing here is worth a database
 //! write. Only SHA-256 digests of session values are kept.
 
@@ -63,7 +63,7 @@ const MAX_USERNAME: usize = 20;
 
 /// Names that would let an account impersonate the product or a system actor.
 const RESERVED_USERNAMES: &[&str] = &[
-    "admin", "administrator", "timber", "timbachat", "support", "system", "root", "help", "about", "me",
+    "admin", "administrator", "timber", "timberchat", "timbachat", "support", "system", "root", "help", "about", "me",
     "null", "undefined", "moderator", "staff", "official", "security",
 ];
 
@@ -494,7 +494,8 @@ mod tests {
     #[test]
     fn rejects_reserved_names_case_insensitively() {
         assert!(normalize_username("admin").is_err());
-        assert!(normalize_username("TimbaChat").is_err());
+        assert!(normalize_username("TimberChat").is_err());
+        assert!(normalize_username("timbachat").is_err(), "the old name stays reserved too");
     }
 
     #[test]

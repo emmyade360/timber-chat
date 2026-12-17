@@ -1,14 +1,14 @@
-// TimbaChat for Android. google-services.json comes from the Firebase project
+// TimberChat for Android. google-services.json comes from the Firebase project
 // (Android app com.timbachat.app); EAS can also supply it as a file env var.
 // The EAS project @adejorion/timbachat (created with `npx eas-cli init`).
 const EAS_PROJECT_ID = "cb52f4dc-613e-47ed-8b92-49164f1a1cce";
 
 export default {
   expo: {
-    name: "TimbaChat",
+    name: "TimberChat",
     slug: "timbachat",
     owner: "adejorion",
-    version: "1.0.5",
+    version: "1.0.6",
     // Over-the-air updates (EAS Update): screen and logic changes reach installed
     // phones without a new APK. The runtime version is a fingerprint of the native
     // code, so an update only goes to APKs it's compatible with; a native change
@@ -53,7 +53,7 @@ export default {
         // Explore (opt-in): approximate location only, while the app is open.
         "android.permission.ACCESS_COARSE_LOCATION",
       ],
-      // Pulled in by libraries; TimbaChat needs none of them.
+      // Pulled in by libraries; TimberChat needs none of them.
       blockedPermissions: [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",

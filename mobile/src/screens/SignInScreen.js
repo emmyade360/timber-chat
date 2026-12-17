@@ -62,7 +62,7 @@ export default function SignInScreen() {
 
     const refuse = (error) => {
       if (error.status === 409 && signin?.mode === "register") return actions.signInRefused("taken", error.message);
-      if (error.status === 404) return actions.signInRefused("no-account", "No TimbaChat account uses those words. Check them and try again.");
+      if (error.status === 404) return actions.signInRefused("no-account", "No TimberChat account uses those words. Check them and try again.");
       setFailed(true);
     };
 
@@ -110,7 +110,7 @@ export default function SignInScreen() {
         </View>
         <View style={styles.center}>
           {failed ? <Logo size={88} background={colors.accentSoft} /> : <TreeLoader size={112} />}
-          <T weight="heavy" style={styles.title}>TimbaChat</T>
+          <T weight="heavy" style={styles.title}>TimberChat</T>
           <T style={styles.caption}>A little closer to your people.</T>
         </View>
         {failed ? (

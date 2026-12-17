@@ -107,6 +107,8 @@ jobs:
       - run: npm ci --ignore-scripts
       # The phone's SQLite store and the in-memory store must agree (runs on node:sqlite).
       - run: node --no-warnings --import ./scripts/support/hooks.mjs scripts/repo-contract.mjs
+      # The app lock's rules: PIN hashing, wrong-PIN waits, auto-lock timing.
+      - run: node --no-warnings --import ./scripts/support/hooks.mjs --test scripts/app-lock.test.mjs
 
   backend:
     runs-on: ubuntu-latest

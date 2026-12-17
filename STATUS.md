@@ -1,4 +1,4 @@
-# TimbaChat: status report (16 December 2026)
+# TimberChat: status report (16 December 2026)
 
 ## The goal
 
@@ -83,7 +83,7 @@ the presence behaviour were tested too.
 
 ## What the finished result should look like
 
-- **Install:** a visitor taps *Download for Android* and installs TimbaChat in four
+- **Install:** a visitor taps *Download for Android* and installs TimberChat in four
   steps.
 - **First open:** choose a username. The night sky builds the constellation tree
   for about 15 seconds while the server wakes, with "Connecting, please wait".
