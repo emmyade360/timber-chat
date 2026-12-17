@@ -44,6 +44,17 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
           if (request) SimpleNotifier.TARGET_PEOPLE else SimpleNotifier.TARGET_CHATS,
         )
       }
+      "group-invite" -> if (NotifySettings.enabled(this, "requests")) {
+        val who = data["sender"]?.trim()?.take(40)?.ifBlank { null } ?: "Someone"
+        val group = data["group"]?.trim()?.take(60)?.ifBlank { null } ?: "a group"
+        SimpleNotifier.show(
+          this,
+          "group-invite-$group-$who",
+          "TimberChat",
+          "$who added you to $group",
+          SimpleNotifier.TARGET_CHATS,
+        )
+      }
       else -> super.onMessageReceived(remoteMessage)
     }
   }

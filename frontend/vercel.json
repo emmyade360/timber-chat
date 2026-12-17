@@ -1,5 +1,8 @@
 {
   "framework": "vite",
+  "rewrites": [
+    { "source": "/join/:code", "destination": "/index.html" }
+  ],
   "installCommand": "npm ci --ignore-scripts",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
