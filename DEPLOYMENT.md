@@ -12,6 +12,7 @@ must stay one: sessions, sockets and ringing calls live in memory).
 | Variable | Value |
 | --- | --- |
 | `FIREBASE_SERVICE_ACCOUNT` | Service-account JSON for the Firebase project, raw or base64 on one line. It needs the **Cloud Datastore User** and **Firebase Cloud Messaging API Admin** roles. |
+| `UPDATE_NOTIFICATION_SECRET` | A long random secret used only by the release script to authorize an update notification to registered app devices. Generate with `openssl rand -hex 32`; never commit it. |
 | `FIRESTORE_PREFIX` | `timba_` (set by `render.yaml`) |
 | `CLOUDFLARE_TURN_KEY_ID`, `CLOUDFLARE_TURN_API_TOKEN` | Cloudflare TURN key (Dashboard → Realtime → TURN Server → Create). Relays calls on mobile networks that block direct connections; free up to 1,000 GB a month. Takes priority over coturn. |
 | `WEBRTC_STUN_URLS` | Only for your own coturn: e.g. `stun:turn.example.com:3478` |
@@ -24,6 +25,31 @@ the new backend is live: the old one needs them until then.
 
 Check it: `curl https://timber-chat.onrender.com/health` returns `{"status":"ok"}`
 (the first request after a nap can take up to a minute).
+
+### Enable release notifications
+
+`render.yaml` declares `UPDATE_NOTIFICATION_SECRET` as a secret environment
+variable, but Render cannot invent its value. Set it once in Render:
+
+1. Open the `timber-chat` service in the Render dashboard.
+2. Go to **Environment** → **Add Environment Variable**.
+3. Set the key to `UPDATE_NOTIFICATION_SECRET`.
+4. Generate a value locally with `openssl rand -hex 32` and paste it as the value.
+5. Save changes and wait for Render to redeploy the backend.
+
+Use the exact same value locally when publishing a release. The script then calls
+the protected backend endpoint, which sends FCM only to registered devices and
+deletes tokens that Firebase reports as stale:
+
+```sh
+UPDATE_NOTIFICATION_URL=https://timber-chat.onrender.com/admin/update-notification \
+UPDATE_NOTIFICATION_SECRET='<the same Render value>' \
+node scripts/publish-apk.mjs '<APK path or EAS URL>' 'What changed'
+```
+
+If either variable is absent, the APK is still published but the release
+notification is intentionally skipped. The secret never belongs in the APK,
+frontend, Firebase client configuration, or a committed `.env` file.
 
 Free instances sleep after about 15 idle minutes. The app's sign-in screen waits
 for the wake-up with retries. A sleeping server can't send anything, but the first
