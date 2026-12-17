@@ -25,7 +25,7 @@
 <section class="hero" id="download">
   <div class="hero-text">
     <h1>Private chats that live on your phone.</h1>
-    <p class="lead">A private messenger for Android. Just a username, end-to-end encrypted messages and calls, and chats kept only on your phone.</p>
+    <p class="lead">Private Android chats with end-to-end encryption, calls, and messages that live on your phone.</p>
     <div class="cta">
       <a class="btn" id="apk-link" href="/timbachat.apk" download="TimberChat.apk">Download for Android</a>
       <a class="link" href="#install">How to install</a>
@@ -41,10 +41,9 @@
 
 <section aria-label="Why TimberChat">
   <ul class="points">
-    <li><h3>On your phone only</h3><p>No chat history on a server. Messages wait, sealed, only until delivered.</p></li>
-    <li><h3>Encrypted end to end</h3><p>Messages and calls are locked on your phone and opened only on theirs.</p></li>
-    <li><h3>Voice and video calls</h3><p>They ring full screen, even locked, and stay clear on weak data.</p></li>
-    <li><h3>Just a username</h3><p>No number or email. Only people you accept can reach you.</p></li>
+    <li><h3>Private by default</h3><p>Messages stay sealed and live on your phone, not in a chat history on our server.</p></li>
+    <li><h3>Calls that connect</h3><p>Voice and video calls are tuned for weak mobile networks and low data use.</p></li>
+    <li><h3>Just a username</h3><p>No phone number or email is needed to create an account.</p></li>
   </ul>
 </section>
 
@@ -56,11 +55,24 @@
     <li><span class="step-n" aria-hidden="true">3</span><p><strong>Let it run in the background.</strong> On Tecno, Infinix or Xiaomi, turn on Auto-start so messages and calls arrive with the app closed.</p></li>
   </ol>
 </section>
+
+<section class="notify" id="notify" aria-labelledby="notify-title">
+  <div>
+    <h2 id="notify-title">Keep me posted</h2>
+    <p>Leave your email and we’ll let you know when a new TimberChat update ships.</p>
+  </div>
+  <form id="notify-form" class="notify-form">
+    <label class="sr-only" for="notify-email">Email address</label>
+    <input id="notify-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+    <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <button class="btn btn-small" type="submit">Notify me</button>
+  </form>
+  <p class="form-note" id="notify-status" role="status" aria-live="polite"></p>
+</section>
 </main>
 
 <footer class="foot">
-  <p>TimberChat for Android<span id="apk-version"></span> · <a href="https://github.com/emmyade360/timber-chat">Source on GitHub</a></p>
-  <p class="fine" id="apk-sha"></p>
+  <p>TimberChat for Android<span id="apk-version"></span> · <a href="https://github.com/emmyade360/timber-chat">Source</a></p>
 </footer>
 </body>
 </html>

@@ -81,6 +81,11 @@ The Vercel project's root directory is `frontend/`. [`frontend/vercel.json`](fro
 sets the security headers, serves the APK as a download, and keeps `/sw.js`
 uncached: that file retires the old web app's service worker for returning visitors.
 
+The landing page email signup uses Vercel's `frontend/api/subscribe.js` function
+and Resend. Set `RESEND_API_KEY` and `RESEND_AUDIENCE_ID` as Vercel production
+environment variables, then redeploy. The form returns a clear setup error until
+both are present; no email address is stored in the app or repository.
+
 ## Switching over from the old web app
 
 The old web app and its Supabase database stop being used when this branch reaches
