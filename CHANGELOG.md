@@ -2,6 +2,14 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.9.0 — 2026-12-17
+
+### Features
+
+- **app:** publish TimbaChat 1.0.5 for Android (8936900)
+
+Compared with [v2.8.0](../../compare/v2.8.0...v2.9.0).
+
 ## 2.8.0 — 2026-12-17
 
 ### Features
