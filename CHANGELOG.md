@@ -2,6 +2,14 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.11.0 — 2026-12-17
+
+### Features
+
+- **app:** publish TimberChat 1.0.6 for Android (6667ac3)
+
+Compared with [v2.10.0](../../compare/v2.10.0...v2.11.0).
+
 ## 2.10.0 — 2026-12-17
 
 ### Features
