@@ -2,6 +2,19 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.12.0 — 2026-12-17
+
+### Features
+
+- add group chats and message reactions (cb65ec8)
+- replies, reactions, edit/delete, view once, disappearing, search, blocking (d8aab69)
+
+### Style
+
+- **app:** tiny WhatsApp-style reaction pills under the bubbles (a5f0f2c)
+
+Compared with [v2.11.0](../../compare/v2.11.0...v2.12.0).
+
 ## 2.11.0 — 2026-12-17
 
 ### Features
