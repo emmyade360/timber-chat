@@ -2,6 +2,14 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.10.0 — 2026-12-17
+
+### Features
+
+- optional 4-digit app lock, and the name is now TimberChat (e56aac8)
+
+Compared with [v2.9.0](../../compare/v2.9.0...v2.10.0).
+
 ## 2.9.0 — 2026-12-17
 
 ### Features
