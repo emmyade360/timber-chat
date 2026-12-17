@@ -2,6 +2,36 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.14.0 — 2026-12-17
+
+### Features
+
+- standardize TimbaChat branding (c58db84)
+- notify devices about app releases (6355151)
+- notify users about message reactions (8375af1)
+- notify app users about new releases (b85cd36)
+- notify users about new app updates (fb66f8b)
+
+### Fixes
+
+- **ci:** unblock the backend build on clippy (218ab6f)
+- **backend:** deliver message pushes again (ded962a)
+- make in-call controls reliable (cbffed4)
+
+### Documentation
+
+- standardize TimberChat branding (d678db8)
+- configure release notification secret (716486b)
+
+### Chores
+
+- publish TimbaChat 1.0.10 APK (ca1c22d)
+- publish TimberChat 1.0.9 APK (212869c)
+- publish TimberChat 1.0.8 APK (a84d4c8)
+- remove unused email signup endpoint (e9fa5c2)
+
+Compared with [v2.13.0](../../compare/v2.13.0...v2.14.0).
+
 ## 2.13.0 — 2026-12-17
 
 ### Features
