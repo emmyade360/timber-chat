@@ -2,6 +2,14 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.16.0 — 2026-12-17
+
+### Features
+
+- **app:** publish TimbaChat 1.0.13 (e341f78)
+
+Compared with [v2.15.0](../../compare/v2.15.0...v2.16.0).
+
 ## 2.15.0 — 2026-12-17
 
 ### Features
