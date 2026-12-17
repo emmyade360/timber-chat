@@ -2,6 +2,18 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.13.0 — 2026-12-17
+
+### Features
+
+- add update notification signup (843c3d9)
+
+### Chores
+
+- publish TimberChat 1.0.7 APK (ca3a07f)
+
+Compared with [v2.12.1](../../compare/v2.12.1...v2.13.0).
+
 ## 2.12.1 — 2026-12-17
 
 ### Fixes
