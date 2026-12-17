@@ -42,10 +42,10 @@ pub async fn notify_update(
             },
         )
         .await;
-    if !outcome.stale.is_empty() {
-        if let Err(error) = state.store.forget_tokens(&outcome.stale).await {
-            warn!(?error, "Could not delete stale release-notification tokens");
-        }
+    if !outcome.stale.is_empty()
+        && let Err(error) = state.store.forget_tokens(&outcome.stale).await
+    {
+        warn!(?error, "Could not delete stale release-notification tokens");
     }
     Ok(Json(
         json!({ "sent": outcome.sent, "stale_removed": outcome.stale.len() }),
