@@ -2,6 +2,14 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.12.1 — 2026-12-17
+
+### Fixes
+
+- complete group invite delivery (e0cb831)
+
+Compared with [v2.12.0](../../compare/v2.12.0...v2.12.1).
+
 ## 2.12.0 — 2026-12-17
 
 ### Features

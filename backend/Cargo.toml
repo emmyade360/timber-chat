@@ -1,6 +1,6 @@
 [package]
 name = "timber-chat-backend"
-version = "2.12.0"
+version = "2.12.1"
 edition = "2024"
 
 [dependencies]
