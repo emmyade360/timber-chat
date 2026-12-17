@@ -1,4 +1,4 @@
-// TimberChat used to be a web app with an offline cache. This replaces its service
+// TimbaChat used to be a web app with an offline cache. This replaces its service
 // worker: it clears the old caches, removes itself, and reloads open tabs so they
 // get this page instead of a stale copy of the old app.
 self.addEventListener("install", () => self.skipWaiting());

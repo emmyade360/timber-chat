@@ -23,7 +23,7 @@
       "source": "/timbachat.apk",
       "headers": [
         { "key": "Content-Type", "value": "application/vnd.android.package-archive" },
-        { "key": "Content-Disposition", "value": "attachment; filename=\"TimberChat.apk\"" },
+        { "key": "Content-Disposition", "value": "attachment; filename=\"TimbaChat.apk\"" },
         { "key": "Cache-Control", "value": "public, max-age=300, must-revalidate" }
       ]
     },

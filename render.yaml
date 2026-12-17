@@ -25,7 +25,7 @@ services:
         sync: false
       - key: UPDATE_NOTIFICATION_SECRET
         sync: false
-      # Collection-name prefix, so TimberChat shares the Firebase project safely.
+      # Collection-name prefix, so TimbaChat shares the Firebase project safely.
       - key: FIRESTORE_PREFIX
         value: timba_
       # Optional. Browser origins allowed to call the API; the Android app needs none.

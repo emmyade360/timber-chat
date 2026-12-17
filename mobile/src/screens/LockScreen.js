@@ -65,7 +65,7 @@ export default function LockScreen() {
           <View style={styles.mark}><Logo size={56} /></View>
           <PinPad
             title="Enter your PIN"
-            subtitle="TimberChat is locked"
+            subtitle="TimbaChat is locked"
             initialWaitMs={appLock.waitLeft()}
             onComplete={(pin) => appLock.unlock(pin)}
             footer={<Button label="Forgot PIN?" variant="ghost" onPress={() => setForgot(true)} />}

@@ -1,4 +1,4 @@
-# TimberChat
+# TimbaChat
 
 A private one-to-one messenger for Android. Pick a username, chat and call your
 contacts, and keep your chats on your phone.

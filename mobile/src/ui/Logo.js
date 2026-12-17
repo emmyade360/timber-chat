@@ -13,7 +13,7 @@ export function starPath(cx, cy, r) {
   return `M${cx} ${cy - r} C${cx + w} ${cy - w} ${cx + w} ${cy - w} ${cx + r} ${cy} C${cx + w} ${cy + w} ${cx + w} ${cy + w} ${cx} ${cy + r} C${cx - w} ${cy + w} ${cx - w} ${cy + w} ${cx - r} ${cy} C${cx - w} ${cy - w} ${cx - w} ${cy - w} ${cx} ${cy - r}Z`;
 }
 
-export default function Logo({ size = 72, color = "#2449D8", background = null, label = "TimberChat" }) {
+export default function Logo({ size = 72, color = "#2449D8", background = null, label = "TimbaChat" }) {
   const scale = background ? 0.76 : 1;
   return (
     <Svg width={size} height={size} viewBox="0 0 120 120" accessibilityLabel={label}>

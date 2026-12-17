@@ -1,6 +1,6 @@
-# TimberChat backend
+# TimbaChat backend
 
-A relay for the TimberChat Android app, in Rust (Axum). It checks signatures,
+A relay for the TimbaChat Android app, in Rust (Axum). It checks signatures,
 enforces who may reach whom, holds sealed messages only until the recipient's
 phone collects them, and wakes closed apps with push notifications. It has no key
 that could open a message: chats live on the phones.

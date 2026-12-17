@@ -194,7 +194,7 @@ object IncomingCallNotifier {
       .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
       .build()
     val channel = NotificationChannel(CHANNEL_ID, "Incoming calls", NotificationManager.IMPORTANCE_HIGH).apply {
-      description = "TimberChat voice and video calls"
+      description = "TimbaChat voice and video calls"
       setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), attributes)
       enableVibration(true)
       vibrationPattern = VIBRATION

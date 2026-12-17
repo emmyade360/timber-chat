@@ -53,7 +53,7 @@ export function notifyConversation(repo, conversationId, { silent = false } = {}
     return;
   }
   const contact = repo.contactByConversation(conversationId);
-  incomingCall.showMessageNotification(conversationId, contact?.username || "TimberChat", unread.map((m) => lineFor(m, settings.preview)), silent);
+  incomingCall.showMessageNotification(conversationId, contact?.username || "TimbaChat", unread.map((m) => lineFor(m, settings.preview)), silent);
 }
 
 export function notifyActivity(repo, activity) {
@@ -61,7 +61,7 @@ export function notifyActivity(repo, activity) {
   if (!incomingCall.getNotifySettings().messages) return;
   const group = repo.group?.(activity.conversation_id);
   const contact = repo.contactByConversation(activity.conversation_id);
-  const title = group?.name || contact?.username || "TimberChat";
+  const title = group?.name || contact?.username || "TimbaChat";
   const text = group
     ? `${activity.actor} reacted ${activity.emoji} to your message`
     : `Reacted ${activity.emoji} to your message`;
@@ -118,8 +118,8 @@ export const backgroundTasks = {
       incomingCall.cancelMessageNotification(conversationId);
     } catch {
       const contact = s.repo.contactByConversation(conversationId);
-      incomingCall.showMessageNotification(conversationId, contact?.username || "TimberChat", [
-        { text: `${text}\n(Not sent yet. It goes when TimberChat connects.)`, at: Date.now(), mine: true },
+      incomingCall.showMessageNotification(conversationId, contact?.username || "TimbaChat", [
+        { text: `${text}\n(Not sent yet. It goes when TimbaChat connects.)`, at: Date.now(), mine: true },
       ], true);
     }
   },

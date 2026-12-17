@@ -65,7 +65,7 @@ export default function MainNavigator() {
   const openPeople = () => setStack([{ name: "tabs" }, { name: "people" }]);
   const openInvite = (code) => setStack([{ name: "tabs" }, { name: "joinGroup", code }]);
 
-  // A tapped invite link: timberchat://join/<code> or the site's /join/<code>.
+  // A tapped invite link: timbachat://join/<code> or the site's /join/<code>.
   useEffect(() => {
     let active = true;
     const handle = (url) => {

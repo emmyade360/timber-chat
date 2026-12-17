@@ -10,7 +10,7 @@ Every release is generated from the Conventional Commits on `main`.
 
 ### Chores
 
-- publish TimberChat 1.0.7 APK (ca3a07f)
+- publish TimbaChat 1.0.7 APK (ca3a07f)
 
 Compared with [v2.12.1](../../compare/v2.12.1...v2.13.0).
 
@@ -39,7 +39,7 @@ Compared with [v2.11.0](../../compare/v2.11.0...v2.12.0).
 
 ### Features
 
-- **app:** publish TimberChat 1.0.6 for Android (6667ac3)
+- **app:** publish TimbaChat 1.0.6 for Android (6667ac3)
 
 Compared with [v2.10.0](../../compare/v2.10.0...v2.11.0).
 
@@ -47,7 +47,7 @@ Compared with [v2.10.0](../../compare/v2.10.0...v2.11.0).
 
 ### Features
 
-- optional 4-digit app lock, and the name is now TimberChat (e56aac8)
+- optional 4-digit app lock, and the name is now TimbaChat (e56aac8)
 
 Compared with [v2.9.0](../../compare/v2.9.0...v2.10.0).
 
@@ -55,7 +55,7 @@ Compared with [v2.9.0](../../compare/v2.9.0...v2.10.0).
 
 ### Features
 
-- **app:** publish TimberChat 1.0.5 for Android (8936900)
+- **app:** publish TimbaChat 1.0.5 for Android (8936900)
 
 Compared with [v2.8.0](../../compare/v2.8.0...v2.9.0).
 
@@ -71,7 +71,7 @@ Compared with [v2.7.0](../../compare/v2.7.0...v2.8.0).
 
 ### Features
 
-- **app:** publish TimberChat 1.0.4 for Android (75120b1)
+- **app:** publish TimbaChat 1.0.4 for Android (75120b1)
 
 ### Fixes
 
@@ -83,7 +83,7 @@ Compared with [v2.6.0](../../compare/v2.6.0...v2.7.0).
 
 ### Features
 
-- **app:** publish TimberChat 1.0.3 for Android (94c9322)
+- **app:** publish TimbaChat 1.0.3 for Android (94c9322)
 - **app:** floating minimised calls, cleaner call screen, and EAS Update (168c1bd)
 
 Compared with [v2.5.0](../../compare/v2.5.0...v2.6.0).
@@ -92,7 +92,7 @@ Compared with [v2.5.0](../../compare/v2.5.0...v2.6.0).
 
 ### Features
 
-- **app:** publish TimberChat 1.0.2 for Android (007c9b3)
+- **app:** publish TimbaChat 1.0.2 for Android (007c9b3)
 - **site:** shorter page and an update bar for new versions (b369e09)
 - **app:** notification replies, Explore, Profile pages and a new call screen (1854617)
 - **backend:** sealed message pushes, HTTP messaging and Explore (e98ecb7)
@@ -103,7 +103,7 @@ Compared with [v2.4.0](../../compare/v2.4.0...v2.5.0).
 
 ### Features
 
-- **app:** publish TimberChat 1.0.1 for Android (59a903c)
+- **app:** publish TimbaChat 1.0.1 for Android (59a903c)
 
 Compared with [v2.3.0](../../compare/v2.3.0...v2.4.0).
 
@@ -149,7 +149,7 @@ Compared with [v2.1.0](../../compare/v2.1.0...v2.2.0).
 
 ### Features
 
-- **app:** publish TimberChat 1.0.0 for Android (e8930cb)
+- **app:** publish TimbaChat 1.0.0 for Android (e8930cb)
 
 ### Tests
 
@@ -157,7 +157,7 @@ Compared with [v2.1.0](../../compare/v2.1.0...v2.2.0).
 
 ### Chores
 
-- **mobile:** link the TimberChat EAS project (6ce73de)
+- **mobile:** link the TimbaChat EAS project (6ce73de)
 
 Compared with [v2.0.0](../../compare/v2.0.0...v2.1.0).
 
@@ -172,7 +172,7 @@ Compared with [v2.0.0](../../compare/v2.0.0...v2.1.0).
 
 - **backend:** Cloudflare TURN for calls on restrictive networks (eb33b51)
 - **mobile:** voice and video calls with a full-screen native ringer (8104a99)
-- **mobile:** TimberChat Android app with chats, contacts and sign-in (28e6032)
+- **mobile:** TimbaChat Android app with chats, contacts and sign-in (28e6032)
 
 ### Fixes
 

@@ -40,7 +40,7 @@ yarn-error.*
 /ios
 /android
 
-# TimberChat
+# TimbaChat
 .env
 google-services.json
 

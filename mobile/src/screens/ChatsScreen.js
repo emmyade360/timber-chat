@@ -43,11 +43,11 @@ export default function ChatsScreen({ onOpen, onFindPeople, onSearchMessages, on
       </View>
       {update ? (
         <Pressable style={styles.updateCard} onPress={() => Linking.openURL(update.url).catch(() => {})} accessibilityRole="button"
-          accessibilityLabel={`TimberChat ${update.version} is available. Open download page`}>
+          accessibilityLabel={`TimbaChat ${update.version} is available. Open download page`}>
           <View style={styles.updateIcon}><Icon name="download" size={16} color="#FFFFFF" /></View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <T weight="semibold" style={{ fontSize: 14 }}>TimberChat {update.version} is available</T>
-            <T style={{ fontSize: 12.5, color: colors.muted }}>Tap to download it from the TimberChat site.</T>
+            <T weight="semibold" style={{ fontSize: 14 }}>TimbaChat {update.version} is available</T>
+            <T style={{ fontSize: 12.5, color: colors.muted }}>Tap to download it from the TimbaChat site.</T>
           </View>
           <Icon name="chevron" size={16} color={colors.muted} />
         </Pressable>

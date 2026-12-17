@@ -40,7 +40,7 @@ export default function PhraseScreen({ onBack }) {
             <Button label="Show my words" small onPress={() => setShown(true)} />
           </View>
         )}
-        <T style={styles.warn}>Never type them into a website, a message or a cloud note. TimberChat will never ask for them except to restore your account.</T>
+        <T style={styles.warn}>Never type them into a website, a message or a cloud note. TimbaChat will never ask for them except to restore your account.</T>
         {shown ? <Button label="I've written them down" onPress={done} /> : null}
       </ScrollView>
     </Screen>

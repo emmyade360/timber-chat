@@ -33,7 +33,7 @@ export default function WelcomeScreen() {
     <Screen>
       <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" bottomOffset={24}>
         <Logo size={72} background={colors.accent} color="#FFFFFF" />
-        <T weight="heavy" style={styles.title}>TimberChat</T>
+        <T weight="heavy" style={styles.title}>TimbaChat</T>
         <T style={styles.lead}>Private chats that live on your phone. No email, no phone number.</T>
         <View style={{ flex: 1, minHeight: 32 }} />
         <Field

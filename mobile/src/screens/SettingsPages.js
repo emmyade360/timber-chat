@@ -103,11 +103,11 @@ function PrivacyPage({ onBack, onExplore, onBlocked }) {
   };
 
   return (
-    <Page title="Privacy" onBack={onBack} note="Your messages are sealed on your phone. TimberChat's server can't read them, and keeps nothing once they're delivered.">
+    <Page title="Privacy" onBack={onBack} note="Your messages are sealed on your phone. TimbaChat's server can't read them, and keeps nothing once they're delivered.">
       <Card>
         <Row first title="Show last seen" subtitle="Contacts see when you were last online"
           right={me ? <Toggle label="Show last seen" disabled={saving} value={!me.hide_last_seen} onValueChange={showLastSeen} /> : <T style={styles.muted}>…</T>} />
-        <Row title="Show when you're online" subtitle="Contacts see the green dot while you're in TimberChat"
+        <Row title="Show when you're online" subtitle="Contacts see the green dot while you're in TimbaChat"
           right={me ? <Toggle label="Show when you're online" disabled={saving} value={!me.hide_online} onValueChange={showOnline} /> : <T style={styles.muted}>…</T>} />
         <Row title="Read receipts" subtitle={receipts ? "Blue ticks: people see when you've read their messages" : "Off: you don't send or see blue ticks"}
           right={<Toggle label="Read receipts" value={receipts} onValueChange={toggleReceipts} />} />
@@ -130,7 +130,7 @@ const NOTIFY_ROWS = [
   { key: "preview", title: "Show message text", on: "The text appears in the notification", off: "Off: it just says \"New message\"" },
   { key: "requests", title: "Contact requests", on: "When someone wants to connect, or accepts", off: "Off: see them in the app" },
   { key: "calls", title: "Calls ring", on: "Full screen with your ringtone", off: "Off: a missed-call notification instead" },
-  { key: "updates", title: "App updates", on: "When a new TimberChat download is ready", off: "Off: check for updates in the app" },
+  { key: "updates", title: "App updates", on: "When a new TimbaChat download is ready", off: "Off: check for updates in the app" },
 ];
 
 function NotificationsPage({ onBack }) {
@@ -163,7 +163,7 @@ function PermissionsPage({ onBack }) {
   const { services } = useApp();
   const permissions = usePermissions(services?.session);
   return (
-    <Page title="Permissions" onBack={onBack} note="Allowed ones can be changed in Android's settings for TimberChat. Tap one to go there.">
+    <Page title="Permissions" onBack={onBack} note="Allowed ones can be changed in Android's settings for TimbaChat. Tap one to go there.">
       <Card>
         {permissions.items.map((item, index) => {
           const allowed = permissions.allowed[item.key];
@@ -190,7 +190,7 @@ function PinFlow({ mode, onDone, onCancel }) {
   const [mismatch, setMismatch] = useState(false);
   const copy = {
     check: ["Enter your current PIN", mode === "off" ? "to turn the lock off" : "before choosing a new one"],
-    new: ["Choose a 4-digit PIN", "You'll type it to open TimberChat"],
+    new: ["Choose a 4-digit PIN", "You'll type it to open TimbaChat"],
     confirm: ["Type it again", "to make sure it's right"],
   }[step];
 
@@ -249,7 +249,7 @@ function SecurityPage({ onBack, onPhrase }) {
     <Page title="Security & recovery" onBack={onBack}
       note="There's no password. Your account is a key kept on this phone; the 12 words rebuild it on a new phone. Chats themselves are never backed up.">
       <Card>
-        <Row first title="App lock" subtitle={lock.enabled ? "A 4-digit PIN opens TimberChat. Calls can still be answered." : "Off: anyone holding your phone can open TimberChat"}
+        <Row first title="App lock" subtitle={lock.enabled ? "A 4-digit PIN opens TimbaChat. Calls can still be answered." : "Off: anyone holding your phone can open TimbaChat"}
           right={<Toggle label="App lock" value={lock.enabled} onValueChange={(on) => { setDone(null); setFlow(on ? "on" : "off"); }} />} />
         {lock.enabled ? (
           <>
@@ -288,7 +288,7 @@ function AccountPage({ onBack }) {
   const [busy, setBusy] = useState(false);
 
   const signOut = () => Alert.alert(
-    "Sign out of TimberChat?",
+    "Sign out of TimbaChat?",
     account?.backedUp
       ? "Your chats are deleted from this phone. You can sign back in with your 12-word recovery phrase."
       : "You haven't saved your recovery phrase. Signing out deletes your account from this phone and you won't be able to get it back.",
@@ -305,7 +305,7 @@ function AccountPage({ onBack }) {
           await actions.deleteAccount();
         } catch {
           setBusy(false);
-          Alert.alert("Couldn't delete your account", "TimberChat needs a connection for this. Try again when you're online.");
+          Alert.alert("Couldn't delete your account", "TimbaChat needs a connection for this. Try again when you're online.");
         }
       },
     }],
@@ -318,7 +318,7 @@ function AccountPage({ onBack }) {
       </Card>
       <Card>
         <LinkRow first icon="logout" title="Sign out" summary="Removes your account and chats from this phone" onPress={signOut} right={null} />
-        <LinkRow icon="trash" danger title={busy ? "Deleting…" : "Delete account"} summary="Frees your username on TimberChat" onPress={busy ? undefined : remove} right={null} />
+        <LinkRow icon="trash" danger title={busy ? "Deleting…" : "Delete account"} summary="Frees your username on TimbaChat" onPress={busy ? undefined : remove} right={null} />
       </Card>
     </Page>
   );

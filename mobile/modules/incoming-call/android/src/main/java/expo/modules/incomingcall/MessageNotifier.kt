@@ -87,7 +87,7 @@ object MessageNotifier {
     val hidden = NotificationCompat.Builder(context, CHANNEL_ID)
       .setSmallIcon(IncomingCallNotifier.smallIcon(context))
       .setColor(ACCENT)
-      .setContentTitle("TimberChat")
+      .setContentTitle("TimbaChat")
       .setContentText("New message")
       .build()
 
@@ -117,7 +117,7 @@ object MessageNotifier {
 
   /** The reply shows straight away, before it is sent, as Android expects. */
   fun appendMine(context: Context, conversationId: String, text: String) {
-    val (title, lines) = load(context, conversationId) ?: ("TimberChat" to emptyList())
+    val (title, lines) = load(context, conversationId) ?: ("TimbaChat" to emptyList())
     show(context, conversationId, title, lines + Line(text, System.currentTimeMillis(), true), silent = true)
   }
 
@@ -157,7 +157,7 @@ object MessageNotifier {
     val raw = prefs(context).getString(conversationId, null) ?: return null
     return try {
       val saved = JSONObject(raw)
-      saved.optString("title", "TimberChat") to parseLines(saved.optJSONArray("lines")?.toString() ?: "[]")
+      saved.optString("title", "TimbaChat") to parseLines(saved.optJSONArray("lines")?.toString() ?: "[]")
     } catch (error: Exception) {
       null
     }

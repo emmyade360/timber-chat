@@ -1,4 +1,4 @@
-//! TimberChat backend.
+//! TimbaChat backend.
 //!
 //! A relay for end-to-end encrypted direct messages between phones. The server
 //! checks signatures, enforces who may reach whom, holds sealed messages only until
@@ -241,7 +241,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port = env::var("PORT").unwrap_or_else(|_| "8080".into());
     let address: SocketAddr = format!("0.0.0.0:{port}").parse()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
-    info!(%address, "TimberChat backend listening");
+    info!(%address, "TimbaChat backend listening");
     axum::serve(listener, build_router(state)).with_graceful_shutdown(shutdown_signal()).await?;
     Ok(())
 }

@@ -86,7 +86,7 @@ export default function TreeLoader({ size = 112, color = colors.accent }) {
   const [tx, ty] = p([55, 79]);
 
   return (
-    <View style={{ width: size, height: size }} accessible accessibilityRole="image" accessibilityLabel="TimberChat is loading">
+    <View style={{ width: size, height: size }} accessible accessibilityRole="image" accessibilityLabel="TimbaChat is loading">
       <Animated.View style={{ position: "absolute", left: 0, top: 0, width: size, height: size, opacity: fade }}>
         {lines}
         <Animated.View pointerEvents="none" style={{

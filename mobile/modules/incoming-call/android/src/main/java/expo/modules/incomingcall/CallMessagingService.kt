@@ -39,7 +39,7 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
         SimpleNotifier.show(
           this,
           if (request) "friend-requests" else "friend-accepted-$who",
-          "TimberChat",
+          "TimbaChat",
           if (request) "$who wants to connect" else "$who accepted your request",
           if (request) SimpleNotifier.TARGET_PEOPLE else SimpleNotifier.TARGET_CHATS,
         )
@@ -50,7 +50,7 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
         SimpleNotifier.show(
           this,
           "group-invite-$group-$who",
-          "TimberChat",
+          "TimbaChat",
           "$who added you to $group",
           SimpleNotifier.TARGET_CHATS,
         )
@@ -58,7 +58,7 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
       "app-update" -> if (NotifySettings.enabled(this, "updates")) {
         val version = data["version"]?.trim()?.take(32)?.ifBlank { null } ?: return
         val url = data["url"]?.trim()?.take(512)?.ifBlank { null } ?: return
-        SimpleNotifier.showExternal(this, "app-update-$version", "TimberChat update available", "Version $version is ready to download", url)
+        SimpleNotifier.showExternal(this, "app-update-$version", "TimbaChat update available", "Version $version is ready to download", url)
       }
       else -> super.onMessageReceived(remoteMessage)
     }

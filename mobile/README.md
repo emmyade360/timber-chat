@@ -1,7 +1,7 @@
-# TimberChat for Android
+# TimbaChat for Android
 
-The TimberChat app: private one-to-one chats that live on the phone, with voice and
-video calls. Built with Expo (SDK 58) and installed as an APK from the TimberChat site.
+The TimbaChat app: private one-to-one chats that live on the phone, with voice and
+video calls. Built with Expo (SDK 58) and installed as an APK from the TimbaChat site.
 
 ## How it works
 

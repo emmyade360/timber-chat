@@ -96,7 +96,7 @@ class IncomingCallModule : Module() {
       IncomingCallNotifier.canUseFullScreen(context)
     }
 
-    /** True when battery optimisation can't delay TimberChat's pushes. */
+    /** True when battery optimisation can't delay TimbaChat's pushes. */
     Function("isIgnoringBatteryOptimizations") {
       val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
       power.isIgnoringBatteryOptimizations(context.packageName)

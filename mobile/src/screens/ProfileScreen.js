@@ -95,7 +95,7 @@ export default function ProfileScreen({ onPage, onPhrase, onStarred }) {
           <LinkRow first icon="user" title="Account" summary="Sign out or delete your account" onPress={() => onPage("account")} />
         </Card>
 
-        <T style={styles.version}>TimberChat {Constants.expoConfig?.version || ""}</T>
+        <T style={styles.version}>TimbaChat {Constants.expoConfig?.version || ""}</T>
       </ScrollView>
     </Screen>
   );

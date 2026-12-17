@@ -56,7 +56,7 @@ export default function GroupScreen({ groupId, onBack, onLeft }) {
     Alert.alert("Copied", "The invite link is on your clipboard.");
   };
 
-  const shareLink = () => Share.share({ message: `Join ${group.name} on TimberChat: ${link}` }).catch(() => {});
+  const shareLink = () => Share.share({ message: `Join ${group.name} on TimbaChat: ${link}` }).catch(() => {});
 
   const rename = () => run(async () => {
     await services.client.updateGroup(groupId, { name: name.trim() });

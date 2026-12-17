@@ -1,4 +1,4 @@
-// Every permission TimberChat uses, in one place: what it's for, whether it's
+// Every permission TimbaChat uses, in one place: what it's for, whether it's
 // allowed, and how to allow it. Profile > Permissions lists them all; the chat
 // list and Explore show a small card for the one they need.
 import * as Device from "expo-device";

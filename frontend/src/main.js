@@ -22,8 +22,8 @@ function showUpdate() {
   } catch {}
   if (!(age < NEW_FOR_DAYS * 864e5) || seen === apk.version) return;
   document.getElementById("update-text").textContent = apk.notes
-    ? `TimberChat ${apk.version}: ${apk.notes}`
-    : `TimberChat ${apk.version} is out.`;
+    ? `TimbaChat ${apk.version}: ${apk.notes}`
+    : `TimbaChat ${apk.version} is out.`;
   bar.hidden = false;
   document.getElementById("update-close").addEventListener("click", () => {
     bar.hidden = true;

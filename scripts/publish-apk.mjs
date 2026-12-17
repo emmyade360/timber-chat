@@ -1,4 +1,4 @@
-// Puts a built TimberChat APK on the website.
+// Puts a built TimbaChat APK on the website.
 //
 //   node scripts/publish-apk.mjs <path-to.apk | https URL from EAS> ["What's new, one line"]
 //
@@ -35,7 +35,7 @@ writeFileSync(
   new URL("../frontend/public/apk.json", import.meta.url),
   `${JSON.stringify({ version, size: bytes.length, sha256, published: new Date().toISOString(), ...(notes ? { notes } : {}) }, null, 2)}\n`,
 );
-console.log(`Published TimberChat ${version}: ${(bytes.length / 1048576).toFixed(1)} MB, SHA-256 ${sha256}`);
+console.log(`Published TimbaChat ${version}: ${(bytes.length / 1048576).toFixed(1)} MB, SHA-256 ${sha256}`);
 
 const notificationUrl = process.env.UPDATE_NOTIFICATION_URL;
 const notificationSecret = process.env.UPDATE_NOTIFICATION_SECRET;

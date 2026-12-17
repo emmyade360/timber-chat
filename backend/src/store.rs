@@ -1,4 +1,4 @@
-//! Everything TimberChat keeps on the server, in Firestore.
+//! Everything TimbaChat keeps on the server, in Firestore.
 //!
 //! No messages are stored here for longer than it takes the recipient's phone to
 //! collect them. What stays is the minimum that routing needs:

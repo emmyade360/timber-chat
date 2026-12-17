@@ -28,7 +28,7 @@ async function save(next) {
   else await SecureStore.deleteItemAsync(KEY);
 }
 
-// With the lock on, Android shows a blank card for TimberChat in recent apps (this
+// With the lock on, Android shows a blank card for TimbaChat in recent apps (this
 // also blocks screenshots), so chats can't be read over a locked app.
 function applyRecents() {
   const hide = !!lock?.hideInRecents;

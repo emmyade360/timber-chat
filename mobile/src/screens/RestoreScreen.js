@@ -53,7 +53,7 @@ export default function RestoreScreen() {
           style={[styles.input, (error || notice) && { borderColor: colors.danger }]}
         />
         <View style={styles.meta}>
-          <T style={{ color: error || notice ? colors.danger : colors.muted, fontSize: 13, flex: 1 }}>{error || notice || "Never type these words anywhere except TimberChat."}</T>
+          <T style={{ color: error || notice ? colors.danger : colors.muted, fontSize: 13, flex: 1 }}>{error || notice || "Never type these words anywhere except TimbaChat."}</T>
           <T weight="semibold" style={{ color: colors.muted, fontSize: 13 }}>{count}/12</T>
         </View>
         <Button label="Restore my account" onPress={restore} busy={busy} />
