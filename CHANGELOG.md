@@ -2,6 +2,14 @@
 
 Every release is generated from the Conventional Commits on `main`.
 
+## 2.8.0 — 2026-12-17
+
+### Features
+
+- close security holes found in an audit, and ring like a phone (f6171a5)
+
+Compared with [v2.7.0](../../compare/v2.7.0...v2.8.0).
+
 ## 2.7.0 — 2026-12-17
 
 ### Features
