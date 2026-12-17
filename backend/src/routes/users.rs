@@ -91,6 +91,24 @@ pub async fn update_privacy(
 /// Chats on phones are not touched: the server never had them.
 pub async fn delete_me(State(state): State<AppState>, Extension(user): Extension<AuthUser>) -> Result<Json<Value>, ApiError> {
     let me = state.store.user(user.id).await?.ok_or(ApiError::Unauthorized)?;
+    // Leave every group first, so no group keeps a member who no longer exists.
+    for group in state.store.groups_for(user.id).await? {
+        let mut left = group.clone();
+        left.members.retain(|id| *id != user.id);
+        left.admins.retain(|id| *id != user.id);
+        if left.admins.is_empty()
+            && let Some(next) = left.members.first().copied()
+        {
+            left.admins.push(next);
+        }
+        if left.members.is_empty() {
+            state.store.delete_group(&left).await?;
+        } else if state.store.save_group_members(&left).await? {
+            for member in &left.members {
+                publish(&state, EventTarget::User(*member), "group.updated", json!({ "id": left.id }));
+            }
+        }
+    }
     let former_friends = state.store.delete_account(&me).await?;
     crate::auth::forget_username(&state, user.id).await;
     state.auth.revoke_user(user.id).await;

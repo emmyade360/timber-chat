@@ -12,6 +12,8 @@
 //            reply_from, reply_body, forwarded, once, opened, edited, deleted,
 //            starred, expires_at (ms|null) }
 // Reaction: { conversation_id, message_id (the message's client id), sender_id, emoji }
+// Group:    { id, name, visibility, invite_code, members: [{ id, username, identity_pk,
+//             kex_pk, kex_key_signature, admin }] }. The group's id is its conversation id.
 
 const MESSAGE_DEFAULTS = {
   seen: false, receipt_sent: false, server_id: null, kind: "text", payload: null,
@@ -24,6 +26,7 @@ export function createMemoryRepo() {
   const contacts = new Map();
   const messages = new Map();
   const values = new Map();
+  const groups = new Map();
   const reactions = new Map();
   const reactionKey = (conversationId, messageId, senderId) => `${conversationId}|${messageId}|${senderId}`;
   const dropReactions = (conversationId, messageId) => {
@@ -193,17 +196,18 @@ export function createMemoryRepo() {
       return sortByTime([...messages.values()].filter((m) => m.conversation_id === conversationId && shown(m))).slice(-limit);
     },
 
-    /** One row per contact that has a chat or is a current contact, newest first. */
+    /** One row per chat: one-to-one chats and groups together, newest first. */
     conversations() {
+      const unreadIn = (id) => this.messages(id).filter((m) => !m.mine && !m.seen && m.kind === "text").length;
       const rows = [];
       for (const contact of contacts.values()) {
         const list = this.messages(contact.conversation_id);
         if (contact.removed && !list.length) continue;
-        rows.push({
-          contact,
-          last: list[list.length - 1] || null,
-          unread: list.filter((m) => !m.mine && !m.seen && m.kind === "text").length,
-        });
+        rows.push({ contact, last: list[list.length - 1] || null, unread: unreadIn(contact.conversation_id) });
+      }
+      for (const group of groups.values()) {
+        const list = this.messages(group.id);
+        rows.push({ group, last: list[list.length - 1] || null, unread: unreadIn(group.id) });
       }
       return rows.sort((a, b) => (b.last?.created_at || 0) - (a.last?.created_at || 0));
     },
@@ -243,6 +247,24 @@ export function createMemoryRepo() {
       return sortByTime([...messages.values()].filter((m) => m.conversation_id === conversationId && !m.mine && !m.seen && m.kind === "text")).slice(-limit);
     },
 
+    // --- groups ---------------------------------------------------------
+
+    groups: () => [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    group: (id) => groups.get(id) || null,
+
+    /** The server's list is the truth: groups missing from it have been left. */
+    replaceGroups(list) {
+      groups.clear();
+      for (const group of list) groups.set(group.id, group);
+    },
+
+    saveGroup(group) {
+      groups.set(group.id, group);
+    },
+    removeGroup(id) {
+      groups.delete(id);
+    },
+
     /** Small settings that belong with the chats (e.g. people passed in Explore). */
     getValue: (key) => values.get(key) ?? null,
     setValue(key, value) {
@@ -254,6 +276,7 @@ export function createMemoryRepo() {
       messages.clear();
       values.clear();
       reactions.clear();
+      groups.clear();
     },
   };
 }

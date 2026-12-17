@@ -93,8 +93,25 @@ function contract(name, repo) {
   check(repo.search("50%").length === 1 && repo.search("%").length === 1 && repo.search("_").length === 0, "% and _ are plain characters");
   check(repo.search("secret").length === 0 && repo.search("eyes").length === 0, "view-once text never shows in search");
 
+  // Groups sit in the same chat list as one-to-one chats.
+  const group = { id: "g1", name: "Lagos Runners", visibility: "public", invite_code: "abc123",
+    members: [{ id: "u2", username: "ada", identity_pk: "i", kex_pk: "k", kex_key_signature: "s", admin: true }] };
+  repo.replaceGroups([group]);
+  check(repo.group("g1")?.name === "Lagos Runners" && repo.groups().length === 1, "a group is stored and read back");
+  check(repo.group("g1").members[0].username === "ada", "with its members");
+  repo.addMessage({ id: "gm1", client_id: "gm1", conversation_id: "g1", sender_id: "u2", mine: false, body: "Run at 6?", created_at: 2000, status: "received" });
+  const groupRow = repo.conversations().find((row) => row.group?.id === "g1");
+  check(!!groupRow && groupRow.last.body === "Run at 6?" && groupRow.unread === 1, "the group shows in the chat list with its last message and unread count");
+  check(repo.conversations().every((row) => (row.group ? !row.contact : !!row.contact)), "every row is either a contact or a group");
+  check(repo.messages("g1").length === 1, "group messages are stored like any other");
+  repo.saveGroup({ ...group, name: "Lagos Runners Club" });
+  check(repo.group("g1").name === "Lagos Runners Club" && repo.groups().length === 1, "a rename replaces the group, not adds one");
+  repo.removeGroup("g1");
+  check(repo.group("g1") === null && !repo.conversations().some((row) => row.group), "leaving removes it from the list");
+  repo.replaceGroups([group]);
+
   repo.clear();
-  check(repo.conversations().length === 0 && repo.contacts().length === 0, "sign-out clears everything");
+  check(repo.conversations().length === 0 && repo.contacts().length === 0 && repo.groups().length === 0, "sign-out clears everything");
   check(Object.keys(repo.reactions("c2")).length === 0, "reactions included");
 }
 

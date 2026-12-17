@@ -106,6 +106,13 @@ fn request_log_path(path: &str) -> &str {
         "/api/friends/requests/:id/respond"
     } else if path.starts_with("/api/friends/") && path != "/api/friends/request" {
         "/api/friends/:id"
+    } else if path.starts_with("/api/blocks/") {
+        "/api/blocks/:id"
+    } else if path.starts_with("/api/groups/join/") {
+        // The code in a link is a secret: it must never reach a log line.
+        "/api/groups/join/:code"
+    } else if path.starts_with("/api/groups/") && path != "/api/groups/search" {
+        "/api/groups/:id"
     } else {
         path
     }
@@ -152,6 +159,14 @@ pub fn build_router(state: AppState) -> Router {
         .route("/friends", get(routes::friends::get_friends))
         .route("/friends/{id}", delete(routes::friends::remove_friend))
         .route("/friends/request", post(routes::friends::send_friend_request))
+        .route("/groups", get(routes::groups::my_groups).post(routes::groups::create))
+        .route("/groups/search", get(routes::groups::search))
+        .route("/groups/join/{code}", get(routes::groups::preview_invite).post(routes::groups::join))
+        .route("/groups/{id}", get(routes::groups::get_group).patch(routes::groups::update_group))
+        .route("/groups/{id}/members", post(routes::groups::add_member))
+        .route("/groups/{id}/members/{member}", delete(routes::groups::remove_member))
+        .route("/groups/{id}/admins/{member}", post(routes::groups::add_admin))
+        .route("/groups/{id}/messages", post(routes::groups::send_message))
         .route("/blocks", get(routes::friends::get_blocks))
         .route("/blocks/{id}", post(routes::friends::block_user).delete(routes::friends::unblock_user))
         .route("/friends/requests/{id}/respond", post(routes::friends::respond_friend_request))
@@ -283,5 +298,10 @@ mod tests {
         assert_eq!(request_log_path("/api/friends/requests/a_b/respond"), "/api/friends/requests/:id/respond");
         assert_eq!(request_log_path("/api/friends/request"), "/api/friends/request");
         assert_eq!(request_log_path("/health"), "/health");
+        assert_eq!(request_log_path("/api/blocks/0000-1111"), "/api/blocks/:id");
+        assert_eq!(request_log_path("/api/groups/join/SeCrEtCoDe123"), "/api/groups/join/:code");
+        assert_eq!(request_log_path("/api/groups/abc/members/def"), "/api/groups/:id");
+        assert_eq!(request_log_path("/api/groups/search"), "/api/groups/search");
+        assert_eq!(request_log_path("/api/groups"), "/api/groups");
     }
 }

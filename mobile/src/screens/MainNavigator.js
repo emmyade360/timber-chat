@@ -1,10 +1,12 @@
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef, useState } from "react";
+import * as Linking from "expo-linking";
 import { AppState, BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { incomingCall } from "../../modules/incoming-call";
 import { useApp, useCall, useClientEvents } from "../app/AppContext";
 import { useAppLock } from "../services/appLock";
+import { inviteCodeFrom } from "../services/links";
 import { conversationFrom } from "../services/push";
 import { MotionView, T } from "../ui/components";
 import Icon from "../ui/Icon";
@@ -15,6 +17,9 @@ import ChatsScreen from "./ChatsScreen";
 import ExploreScreen from "./ExploreScreen";
 import LockScreen from "./LockScreen";
 import PeopleScreen from "./PeopleScreen";
+import GroupScreen from "./GroupScreen";
+import JoinGroupScreen from "./JoinGroupScreen";
+import NewGroupScreen from "./NewGroupScreen";
 import SearchScreen from "./SearchScreen";
 import PhraseScreen from "./PhraseScreen";
 import ProfileScreen from "./ProfileScreen";
@@ -44,6 +49,19 @@ export default function MainNavigator() {
   const pop = () => setStack((current) => (current.length > 1 ? current.slice(0, -1) : current));
   const openChat = (conversationId) => setStack([{ name: "tabs" }, { name: "chat", conversationId }]);
   const openPeople = () => setStack([{ name: "tabs" }, { name: "people" }]);
+  const openInvite = (code) => setStack([{ name: "tabs" }, { name: "joinGroup", code }]);
+
+  // A tapped invite link: timberchat://join/<code> or the site's /join/<code>.
+  useEffect(() => {
+    let active = true;
+    const handle = (url) => {
+      const code = inviteCodeFrom(url || "");
+      if (code && active) openInvite(code);
+    };
+    Linking.getInitialURL().then(handle).catch(() => {});
+    const sub = Linking.addEventListener("url", (event) => handle(event.url));
+    return () => { active = false; sub.remove(); };
+  }, []);
 
   // A tapped chat notification (drawn natively) opens that chat; a contact
   // request notification opens People.
@@ -127,9 +145,25 @@ export default function MainNavigator() {
   ) : null;
   let screen = null;
   if (top.name === "chat") {
-    screen = <MotionView key={`chat-${top.conversationId}`}><ChatScreen conversationId={top.conversationId} onBack={pop} onCall={(media) => startCall(top.conversationId, media)} /></MotionView>;
+    screen = (
+      <MotionView key={`chat-${top.conversationId}`}>
+        <ChatScreen conversationId={top.conversationId} onBack={pop} onCall={(media) => startCall(top.conversationId, media)}
+          onGroup={() => push({ name: "group", groupId: top.conversationId })} />
+      </MotionView>
+    );
   }
   if (top.name === "phrase") screen = <MotionView key="phrase"><PhraseScreen onBack={pop} /></MotionView>;
+  if (top.name === "newGroup") screen = <MotionView key="newGroup"><NewGroupScreen onBack={pop} onCreated={openChat} /></MotionView>;
+  if (top.name === "joinGroup") {
+    screen = <MotionView key="joinGroup"><JoinGroupScreen onBack={pop} code={top.code} onJoined={openChat} /></MotionView>;
+  }
+  if (top.name === "group") {
+    screen = (
+      <MotionView key={`group-${top.groupId}`}>
+        <GroupScreen groupId={top.groupId} onBack={pop} onLeft={() => setStack([{ name: "tabs" }])} />
+      </MotionView>
+    );
+  }
   if (top.name === "people") screen = <MotionView key="people"><PeopleScreen onOpen={openChat} onBack={pop} /></MotionView>;
   if (top.name === "search" || top.name === "starred") {
     screen = (
@@ -151,7 +185,8 @@ export default function MainNavigator() {
   const tabs = screen ? null : (
     <View key="tabs" style={{ flex: 1 }}>
       <MotionView key={tab}>
-        {tab === "chats" ? <ChatsScreen onOpen={openChat} onFindPeople={openPeople} onSearchMessages={() => push({ name: "search" })} requestCount={requestCount} /> : null}
+        {tab === "chats" ? <ChatsScreen onOpen={openChat} onFindPeople={openPeople} onSearchMessages={() => push({ name: "search" })}
+          onNewGroup={() => setStack([{ name: "tabs" }, { name: "newGroup" }])} requestCount={requestCount} /> : null}
         {tab === "explore" ? <ExploreScreen /> : null}
         {tab === "profile" ? <ProfileScreen onPage={(page) => push({ name: "page", page })} onPhrase={() => push({ name: "phrase" })} onStarred={() => push({ name: "starred" })} /> : null}
       </MotionView>

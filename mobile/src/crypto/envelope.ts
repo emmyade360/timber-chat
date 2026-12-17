@@ -71,8 +71,8 @@ function conversationInfo(userIdA: string, userIdB: string): Uint8Array {
 /**
  * Derive (and cache) the symmetric key for a conversation.
  *
- * Cached by conversation id because the X25519 scalar multiplication is the most
- * expensive step in rendering a chat, and a list view decrypts every preview.
+ * Cached because the X25519 scalar multiplication is the most expensive step in
+ * rendering a chat, and a list view decrypts every preview.
  */
 export function conversationKey({ conversationId, kexSk, peerKexPk, userId, peerUserId }: {
   conversationId: string;
@@ -81,9 +81,10 @@ export function conversationKey({ conversationId, kexSk, peerKexPk, userId, peer
   userId: string;
   peerUserId: string;
 }): Uint8Array {
-  // Keyed by owner as well as conversation: two identities in one process (tests,
-  // and any future multi-account support) must never collide on a cache entry.
-  const cacheKey = `${userId}:${conversationId}`;
+  // Keyed by owner, conversation AND peer. The peer matters: in a group one
+  // conversation has many peers, and leaving it out would seal every member's
+  // copy with the first member's key.
+  const cacheKey = `${userId}:${conversationId}:${peerUserId}`;
   const cached = conversationKeys.get(cacheKey);
   if (cached) return cached;
 

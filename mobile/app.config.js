@@ -7,6 +7,7 @@ export default {
   expo: {
     name: "TimberChat",
     slug: "timbachat",
+    scheme: "timberchat",
     owner: "adejorion",
     version: "1.0.7",
     // Over-the-air updates (EAS Update): screen and logic changes reach installed
@@ -28,6 +29,16 @@ export default {
     splash: { image: "./assets/splash-icon.png", resizeMode: "contain", backgroundColor: "#0B1236" },
     android: {
       package: "com.timbachat.app",
+      // Tapping a group invite opens the app: the site's /join/<code> address,
+      // and timberchat://join/<code> for links shared as plain text.
+      intentFilters: [
+        {
+          action: "VIEW",
+          autoVerify: true,
+          data: [{ scheme: "https", host: "timbachat.vercel.app", pathPrefix: "/join" }],
+          category: ["BROWSABLE", "DEFAULT"],
+        },
+      ],
       googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
       softwareKeyboardLayoutMode: "resize",
       // Chats live only on this phone. Android backups would copy app data (such as

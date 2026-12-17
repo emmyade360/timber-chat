@@ -455,6 +455,11 @@ async fn process_socket_event(state: &AppState, user: &AuthUser, raw_event: &str
     }
 }
 
+/// The same checks as a one-to-one message, for a group copy.
+pub fn validate_envelope_public(version: i16, nonce_b64: &str, ciphertext_b64: &str) -> Result<(), ApiError> {
+    validate_envelope(version, nonce_b64, ciphertext_b64, MAX_CIPHERTEXT_BYTES).map(|_| ())
+}
+
 fn validate_envelope(version: i16, nonce_b64: &str, ciphertext_b64: &str, max: usize) -> Result<(Vec<u8>, Vec<u8>), ApiError> {
     if !matches!(version, 1 | 2) {
         return Err(ApiError::BadRequest("Unsupported message format.".into()));

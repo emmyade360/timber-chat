@@ -23,6 +23,8 @@ pub enum Push {
     Message { from_username: String, item: InboxItem },
     FriendRequest { from_username: String },
     FriendAccepted { by_username: String },
+    /// Added to a group by an admin.
+    GroupInvite { group_name: String, by_username: String },
     Call { call_id: String, conversation_id: String, caller: String, media: String },
     CallEnded { call_id: String },
 }
@@ -60,6 +62,11 @@ impl Push {
             Self::FriendAccepted { by_username } => json!({
                 "token": token,
                 "data": { "type": "friend-accepted", "sender": by_username },
+                "android": { "priority": "HIGH" },
+            }),
+            Self::GroupInvite { group_name, by_username } => json!({
+                "token": token,
+                "data": { "type": "group-invite", "sender": by_username, "group": group_name },
                 "android": { "priority": "HIGH" },
             }),
             Self::Call { call_id, conversation_id, caller, media } => json!({

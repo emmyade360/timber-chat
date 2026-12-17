@@ -64,9 +64,9 @@ function Quote({ message, mine, name }) {
   );
 }
 
-export default function ChatScreen({ conversationId, onBack, onCall }) {
+export default function ChatScreen({ conversationId, onBack, onCall, onGroup }) {
   const { services } = useApp();
-  const version = useClientEvents(["messages", "contacts"]);
+  const version = useClientEvents(["messages", "contacts", "groups"]);
   useClientEvents(["status"]);
   const [text, setText] = useState("");
   const [error, setError] = useState(null);
@@ -77,8 +77,9 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
   const [timerOpen, setTimerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const input = useRef(null);
-  const contact = services?.repo.contactByConversation(conversationId)
-    || services?.repo.conversations().find((row) => row.contact.conversation_id === conversationId)?.contact;
+  const group = services?.repo.group(conversationId);
+  const contact = group ? null : services?.repo.contactByConversation(conversationId)
+    || services?.repo.conversations().find((row) => row.contact?.conversation_id === conversationId)?.contact;
   // Typing should not reload and regroup the message history from SQLite.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const messages = useMemo(() => services?.repo.messages(conversationId, 300) || [], [services, conversationId, version]);
@@ -88,6 +89,8 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
   const timer = services?.client.timerFor(conversationId) || 0;
   const myId = services?.identity.userId;
   const theirName = contact?.username || "Them";
+  // In a group, each message carries its sender's name above it.
+  const nameOf = (id) => (id === myId ? "You" : group?.members.find((m) => m.id === id)?.username || "Someone");
 
   // Newest first for the inverted list, with a day label after each day's last message.
   const items = useMemo(() => {
@@ -167,21 +170,33 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
     );
   };
 
-  const status = contact?.removed ? "Not a contact any more" : lastSeenText(contact);
-  const canSend = !!contact && !contact.removed;
+  const status = group
+    ? `${group.members.length} ${group.members.length === 1 ? "member" : "members"}`
+    : contact?.removed ? "Not a contact any more" : lastSeenText(contact);
+  const canSend = group ? true : !!contact && !contact.removed;
+  const title = group ? group.name : contact?.username || "Chat";
   const selectedMine = (reactions[selected?.client_id] || []).find((r) => r.sender_id === myId)?.emoji;
 
   return (
     <SafeAreaView edges={["top", "bottom"]} style={{ flex: 1, backgroundColor: colors.ground }}>
       <View style={styles.header}>
         <IconButton name="back" label="Back" onPress={onBack} />
-        <Avatar name={theirName} size={40} />
-        <View style={{ flex: 1, marginLeft: 8 }}>
-          <T weight="bold" style={{ fontSize: 16 }} numberOfLines={1}>{contact?.username || "Chat"}</T>
-          {status ? <T style={{ fontSize: 13, color: contact?.online ? colors.online : colors.muted }} numberOfLines={1}>{status}</T> : null}
-        </View>
-        <IconButton name="video" label="Video call" onPress={() => onCall?.("video")} disabled={!onCall || contact?.removed} />
-        <IconButton name="phone" label="Voice call" onPress={() => onCall?.("audio")} disabled={!onCall || contact?.removed} />
+        <Pressable onPress={group ? onGroup : undefined} disabled={!group} accessibilityRole={group ? "button" : "text"}
+          accessibilityLabel={group ? `${title}, group details` : title} style={styles.headerName}>
+          <Avatar name={title} size={40} />
+          <View style={{ flex: 1, marginLeft: 8 }}>
+            <T weight="bold" style={{ fontSize: 16 }} numberOfLines={1}>{title}</T>
+            {status ? <T style={{ fontSize: 13, color: contact?.online ? colors.online : colors.muted }} numberOfLines={1}>{status}</T> : null}
+          </View>
+        </Pressable>
+        {group ? (
+          <IconButton name="people" label="Group details" onPress={onGroup} />
+        ) : (
+          <>
+            <IconButton name="video" label="Video call" onPress={() => onCall?.("video")} disabled={!onCall || contact?.removed} />
+            <IconButton name="phone" label="Voice call" onPress={() => onCall?.("audio")} disabled={!onCall || contact?.removed} />
+          </>
+        )}
         <IconButton name="gear" label="Chat options" onPress={() => setMenuOpen(true)} />
         <ConnectionDot status={services?.client.status} />
       </View>
@@ -244,7 +259,8 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
                       <T style={{ fontSize: 12, fontStyle: "italic", color: mine ? colors.outMeta : colors.muted }}>Forwarded</T>
                     </View>
                   ) : null}
-                  {item.reply_to ? <Quote message={item} mine={mine} name={item.reply_from === myId ? "You" : theirName} /> : null}
+                  {group && !mine ? <T weight="semibold" style={styles.sender} numberOfLines={1}>{nameOf(item.sender_id)}</T> : null}
+                  {item.reply_to ? <Quote message={item} mine={mine} name={group ? nameOf(item.reply_from) : item.reply_from === myId ? "You" : theirName} /> : null}
                   {item.deleted ? (
                     <T style={[styles.body, styles.gone, { color: mine ? colors.outMeta : colors.muted }]}>This message was deleted</T>
                   ) : item.once ? (
@@ -263,7 +279,8 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
                     {item.edited && !item.deleted ? <T style={{ fontSize: 11, color: mine ? colors.outMeta : colors.muted }}>edited</T> : null}
                     {item.starred ? <Icon name="star" size={11} color={mine ? colors.outMeta : colors.muted} /> : null}
                     <T style={{ fontSize: 11, color: mine ? colors.outMeta : colors.muted }}>{clock(item.created_at)}</T>
-                    {mine ? <Ticks status={item.status} color={colors.outMeta} readColor="#FFFFFF" /> : null}
+                    {mine && !group ? <Ticks status={item.status} color={colors.outMeta} readColor="#FFFFFF" /> : null}
+                    {mine && group ? <Ticks status={item.status === "read" ? "sent" : item.status} color={colors.outMeta} readColor={colors.outMeta} /> : null}
                   </View>
                 </Pressable>
                 {emojis.length ? (
@@ -280,7 +297,7 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
         {error ? <T style={styles.error}>{error}</T> : null}
         {editing ? <ComposerBar icon="edit" title="Editing" body={editing.body || ""} onClose={() => { setEditing(null); setText(""); }} /> : null}
         {replyTo && !editing ? (
-          <ComposerBar icon="reply" title={`Replying to ${replyTo.mine ? "yourself" : theirName}`}
+          <ComposerBar icon="reply" title={`Replying to ${replyTo.mine ? "yourself" : group ? nameOf(replyTo.sender_id) : theirName}`}
             body={replyTo.once ? "View once message" : replyTo.body || ""} onClose={() => setReplyTo(null)} />
         ) : null}
         <View style={styles.composer}>
@@ -327,14 +344,17 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
           <>
             {clipboard ? <SheetRow Icon={Icon} icon="copy" label="Copy" onPress={() => act(() => clipboard.setStringAsync(selected.body).catch(() => {}))} /> : null}
             <SheetRow Icon={Icon} icon="forward" label="Forward" onPress={() => act(() => {
-              const others = services.repo.contacts().filter((c) => c.conversation_id !== conversationId);
+              const others = [
+                ...services.repo.contacts().filter((c) => !c.removed && c.conversation_id !== conversationId).map((c) => ({ id: c.conversation_id, name: c.username })),
+                ...services.repo.groups().filter((g) => g.id !== conversationId).map((g) => ({ id: g.id, name: g.name })),
+              ];
               if (!others.length) {
                 Alert.alert("No one to forward to", "Add another contact first.");
                 return;
               }
               Alert.alert("Forward to", "Choose a contact", [
                 { text: "Cancel", style: "cancel" },
-                ...others.slice(0, 3).map((c) => ({ text: c.username, onPress: () => services.client.forward(selected, [c.conversation_id]) })),
+                ...others.slice(0, 3).map((c) => ({ text: c.name, onPress: () => services.client.forward(selected, [c.id]) })),
               ]);
             })} />
             <SheetRow Icon={Icon} icon="star" label={selected.starred ? "Unstar" : "Star"} onPress={() => act(() => services.client.setStarred(conversationId, selected, !selected.starred))} />
@@ -363,6 +383,8 @@ export default function ChatScreen({ conversationId, onBack, onCall }) {
 
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 2, paddingHorizontal: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
+  headerName: { flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0 },
+  sender: { fontSize: 12.5, color: colors.accent, marginBottom: 1 },
   timerStrip: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 7, backgroundColor: colors.field },
   list: { paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
   note: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, maxWidth: 300, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, backgroundColor: colors.field, marginBottom: 8 },

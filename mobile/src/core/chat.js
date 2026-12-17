@@ -71,6 +71,21 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     return true;
   };
 
+  /**
+   * The pair key for anyone whose public keys we hold, contact or fellow group
+   * member. `conversationId` is the chat it is used in, so the same pair of
+   * people get a different key in each group.
+   */
+  function pairKey(conversationId, other) {
+    return conversationKey({
+      conversationId,
+      kexSk: identity.kexSk,
+      peerKexPk: other.kex_pk,
+      userId: identity.userId,
+      peerUserId: other.id,
+    });
+  }
+
   function keyFor(contact) {
     return conversationKey({
       conversationId: contact.conversation_id,
@@ -88,6 +103,30 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
       contactRefresh = loadContacts().finally(() => { if (current === generation) contactRefresh = null; });
     }
     return contactRefresh;
+  }
+
+  /** Groups this account belongs to, with every member's verified public keys. */
+  async function loadGroups() {
+    const current = generation;
+    const groups = await session.authed("/api/groups");
+    if (current !== generation) return 0;
+    repo.replaceGroups(groups.map(cleanGroup));
+    emit("groups");
+    return groups.length;
+  }
+
+  /** Keeps only members whose chat key is signed by their own identity key. */
+  function cleanGroup(group) {
+    return {
+      id: group.id,
+      name: group.name,
+      visibility: group.visibility,
+      invite_code: group.invite_code,
+      members: (group.members || []).filter((member) =>
+        member.id === identity.userId
+        || verifyKexKeyBinding({ userId: member.id, identityPk: member.identity_pk, kexPk: member.kex_pk, kexKeySignature: member.kex_key_signature }),
+      ),
+    };
   }
 
   async function loadContacts() {
@@ -134,18 +173,18 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
         acks.push(item.id);
         continue;
       }
-      let contact = repo.contactByConversation(item.conversation_id);
-      if (!contact) {
-        // A brand-new contact whose acceptance we haven't seen yet.
-        await refreshContacts().catch(() => {});
-        contact = repo.contactByConversation(item.conversation_id);
+      // A group message: the sender is a fellow member, not the chat's peer.
+      let group = repo.group?.(item.conversation_id);
+      if (!group && !repo.contactByConversation(item.conversation_id)) {
+        // A group we were just added to, or a contact whose acceptance we missed.
+        await Promise.all([loadGroups().catch(() => {}), refreshContacts().catch(() => {})]);
+        group = repo.group?.(item.conversation_id);
       }
-      if (!contact) {
-        acks.push(item.id); // Not a contact any more: nothing we can open.
-        continue;
-      }
-      if (contact.id !== item.from) {
-        acks.push(item.id);
+      const sender = group
+        ? group.members.find((member) => member.id === item.from)
+        : repo.contactByConversation(item.conversation_id);
+      if (!sender || sender.id !== item.from) {
+        acks.push(item.id); // Not someone we can open a message from.
         continue;
       }
       const base = {
@@ -158,7 +197,7 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
       };
       let payload = null;
       try {
-        payload = open({ key: keyFor(contact), conversationId: item.conversation_id, senderId: item.from, envelope: item });
+        payload = open({ key: pairKey(item.conversation_id, sender), conversationId: item.conversation_id, senderId: item.from, envelope: item });
       } catch {
         // Tampered with, or sealed with keys this phone doesn't have: show that, don't hide it.
         repo.addMessage({ ...base, body: null, status: "undecryptable" });
@@ -268,6 +307,20 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
       case "presence.offline":
         if (repo.setPresence(payload.user_id, type === "presence.online", payload.last_seen ? Date.parse(payload.last_seen) : null)) emit("contacts");
         break;
+      case "group.updated":
+        // The payload is the group itself when it is still ours to see.
+        if (payload?.members) {
+          repo.saveGroup(cleanGroup(payload));
+          emit("groups");
+        } else {
+          loadGroups().catch(() => {});
+        }
+        break;
+      case "group.removed":
+        repo.removeGroup(payload.group_id);
+        emit("groups");
+        emit("messages", payload.group_id);
+        break;
       case "friend.request":
       case "friend.accepted":
       case "friend.removed":
@@ -285,7 +338,30 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     }
   }
 
+  /** One sealed copy per other member, for the group fan-out route. */
+  function sealForGroup(group, payload) {
+    return group.members
+      .filter((member) => member.id !== identity.userId)
+      .map((member) => ({
+        to: member.id,
+        ...seal({ key: pairKey(group.id, member), conversationId: group.id, senderId: identity.userId, payload }),
+      }));
+  }
+
+  async function sendToGroup(group, message) {
+    const items = sealForGroup(group, payloadFor(message));
+    await session.authed(`/api/groups/${group.id}/messages`, { method: "POST", body: { client_id: message.client_id, items } });
+    const conversation = repo.markSent(message.client_id, message.client_id, null);
+    if (conversation) emit("messages", conversation);
+  }
+
   function trySend(message) {
+    const group = repo.group?.(message.conversation_id);
+    if (group) {
+      // A group has no single peer, so it always goes over HTTP, one copy each.
+      sendToGroup(group, message).catch(() => {});
+      return true;
+    }
     const contact = repo.contactByConversation(message.conversation_id);
     if (!contact || !isOpen()) return false;
     const envelope = seal({ key: keyFor(contact), conversationId: message.conversation_id, senderId: identity.userId, payload: payloadFor(message) });
@@ -299,7 +375,9 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
   function sendReceipts(only) {
     for (const { conversation_id, ids } of repo.pendingReceipts()) {
       if (only && conversation_id !== only) continue;
-      if (!receiptsOn() || send("receipt.read", { conversation_id, message_ids: ids })) repo.markReceiptsSent(ids);
+      // Groups have no read receipts: a tick would have to mean "everyone".
+      const skip = !receiptsOn() || !!repo.group?.(conversation_id);
+      if (skip || send("receipt.read", { conversation_id, message_ids: ids })) repo.markReceiptsSent(ids);
     }
   }
 
@@ -341,7 +419,10 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
       clearTimeout(handshakeTimer);
       // Presence may have changed while away, but the whole list isn't worth
       // re-downloading on every blip of a flaky connection.
-      if (Date.now() - contactsAt > CONTACTS_FRESH_MS) refreshContacts().catch(() => {});
+      if (Date.now() - contactsAt > CONTACTS_FRESH_MS) {
+        refreshContacts().catch(() => {});
+        loadGroups().catch(() => {});
+      }
       clearInterval(heartbeat);
       heartbeat = setInterval(() => send("ping", {}), HEARTBEAT_MS);
     };
@@ -413,7 +494,7 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     async start() {
       if (!stopped) return;
       stopped = false;
-      await Promise.all([connect(), refreshContacts().catch(() => {})]);
+      await Promise.all([connect(), refreshContacts().catch(() => {}), loadGroups().catch(() => {})]);
     },
     stop() {
       stopped = true;
@@ -441,6 +522,51 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     },
 
     refreshContacts,
+    refreshGroups: loadGroups,
+    groups: () => repo.groups(),
+    group: (id) => repo.group(id),
+
+    async createGroup(name, visibility) {
+      const group = await session.authed("/api/groups", { method: "POST", body: { name, visibility } });
+      repo.saveGroup(cleanGroup(group));
+      emit("groups");
+      return group;
+    },
+    async updateGroup(groupId, changes) {
+      const group = await session.authed(`/api/groups/${groupId}`, { method: "PATCH", body: changes });
+      repo.saveGroup(cleanGroup(group));
+      emit("groups");
+      return group;
+    },
+    async addToGroup(groupId, userId) {
+      const group = await session.authed(`/api/groups/${groupId}/members`, { method: "POST", body: { user_id: userId } });
+      repo.saveGroup(cleanGroup(group));
+      emit("groups");
+      return group;
+    },
+    async removeFromGroup(groupId, userId) {
+      await session.authed(`/api/groups/${groupId}/members/${userId}`, { method: "DELETE" });
+      if (userId === identity.userId) {
+        repo.removeGroup(groupId);
+        emit("groups");
+      } else {
+        await loadGroups().catch(() => {});
+      }
+    },
+    async makeGroupAdmin(groupId, userId) {
+      const group = await session.authed(`/api/groups/${groupId}/admins/${userId}`, { method: "POST" });
+      repo.saveGroup(cleanGroup(group));
+      emit("groups");
+      return group;
+    },
+    searchGroups: (q) => session.authed(`/api/groups/search?q=${encodeURIComponent(q)}`),
+    previewInvite: (code) => session.authed(`/api/groups/join/${encodeURIComponent(code)}`),
+    async joinGroup(code) {
+      const group = await session.authed(`/api/groups/join/${encodeURIComponent(code)}`, { method: "POST" });
+      repo.saveGroup(cleanGroup(group));
+      emit("groups");
+      return group;
+    },
 
     /**
      * Stores the message locally first, so it shows (one clock) even with no
@@ -596,6 +722,11 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
      */
     async flushOverHttp() {
       for (const message of repo.outbox()) {
+        const group = repo.group?.(message.conversation_id);
+        if (group) {
+          await sendToGroup(group, message).catch(() => {});
+          continue;
+        }
         const contact = repo.contactByConversation(message.conversation_id);
         if (!contact) continue;
         const envelope = seal({ key: keyFor(contact), conversationId: message.conversation_id, senderId: identity.userId, payload: payloadFor(message) });

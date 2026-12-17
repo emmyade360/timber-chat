@@ -34,6 +34,16 @@ pub const DEVICES: &str = "devices";
 pub const INBOX: &str = "inbox";
 pub const EXPLORE: &str = "explore";
 pub const BLOCKS: &str = "blocks";
+pub const GROUPS: &str = "groups";
+/// Invite code -> group, so a link is one lookup.
+pub const GROUP_INVITES: &str = "group_invites";
+/// `{name}#{group id}` -> group, so public groups can be found by name.
+pub const GROUP_NAMES: &str = "group_names";
+
+/// Every message is sealed once per member, so a group costs one write per other
+/// member. That is what keeps the cap low.
+pub const MAX_GROUP_MEMBERS: usize = 32;
+pub const MAX_GROUP_NAME: usize = 40;
 
 /// A sealed message waits at most this long for its recipient's phone.
 pub const INBOX_RETENTION_DAYS: i64 = 30;
@@ -152,6 +162,92 @@ fn device_id(token: &str) -> String {
 fn is_own_item(recipient: Uuid, id: &str) -> bool {
     id.split_once('_').is_some_and(|(owner, item)| owner.parse::<Uuid>().ok() == Some(recipient) && item.parse::<Uuid>().is_ok())
         && id.len() == 73
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Visibility {
+    /// Listed in search; anyone with the link walks in.
+    Public,
+    /// Not listed; the link still works for anyone who has it.
+    Private,
+}
+
+impl Visibility {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Private => "private",
+        }
+    }
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "public" => Some(Self::Public),
+            "private" => Some(Self::Private),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Group {
+    pub id: Uuid,
+    pub name: String,
+    pub visibility: Visibility,
+    /// Shared in the invite link. It never changes, so an old link keeps working.
+    pub invite_code: String,
+    pub created_by: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub members: Vec<Uuid>,
+    pub admins: Vec<Uuid>,
+    /// Removed by an admin: the link no longer lets them back in on their own.
+    pub banned: Vec<Uuid>,
+    #[serde(skip)]
+    pub update_time: Option<String>,
+}
+
+impl Group {
+    fn ids(doc: &Doc, field: &str) -> Vec<Uuid> {
+        doc.strings(field).iter().filter_map(|id| id.parse().ok()).collect()
+    }
+
+    fn from_doc(doc: &Doc) -> Option<Self> {
+        Some(Self {
+            id: doc.id.parse().ok()?,
+            name: doc.str("name")?,
+            visibility: Visibility::parse(&doc.str("visibility")?)?,
+            invite_code: doc.str("invite_code")?,
+            created_by: doc.str("created_by")?.parse().ok()?,
+            created_at: doc.time("created_at").unwrap_or_else(Utc::now),
+            members: Self::ids(doc, "members"),
+            admins: Self::ids(doc, "admins"),
+            banned: Self::ids(doc, "banned"),
+            update_time: doc.update_time.clone(),
+        })
+    }
+
+    pub fn is_member(&self, user: Uuid) -> bool {
+        self.members.contains(&user)
+    }
+    pub fn is_admin(&self, user: Uuid) -> bool {
+        self.admins.contains(&user)
+    }
+    pub fn is_banned(&self, user: Uuid) -> bool {
+        self.banned.contains(&user)
+    }
+}
+
+fn id_strings(ids: &[Uuid]) -> Vec<String> {
+    ids.iter().map(Uuid::to_string).collect()
+}
+
+/// The lookup key for a public group's name: lowercase, spaces collapsed.
+pub fn normalize_group_name(raw: &str) -> String {
+    raw.trim().to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn group_name_id(name: &str, group: Uuid) -> String {
+    format!("{}#{group}", normalize_group_name(name))
 }
 
 /// One item waiting in somebody's inbox.
@@ -572,6 +668,129 @@ impl Store {
             ])
             .await
             .map(|_| ())
+    }
+
+    // --- groups -----------------------------------------------------------
+
+    pub async fn create_group(&self, group: &Group) -> Result<(), ApiError> {
+        let id = group.id.to_string();
+        let mut writes = vec![
+            Write::Create {
+                collection: GROUPS,
+                id: id.clone(),
+                fields: fields![
+                    ("name", value::string(&group.name)),
+                    ("visibility", value::string(group.visibility.as_str())),
+                    ("invite_code", value::string(&group.invite_code)),
+                    ("created_by", value::string(group.created_by.to_string())),
+                    ("created_at", value::time(group.created_at)),
+                    ("members", value::strings(id_strings(&group.members))),
+                    ("admins", value::strings(id_strings(&group.admins))),
+                    ("banned", value::strings(Vec::<String>::new())),
+                ],
+            },
+            Write::Create {
+                collection: GROUP_INVITES,
+                id: group.invite_code.clone(),
+                fields: fields![("group_id", value::string(&id))],
+            },
+        ];
+        if group.visibility == Visibility::Public {
+            writes.push(self.name_index_write(group));
+        }
+        self.fs.commit(writes).await.map(|_| ())
+    }
+
+    fn name_index_write(&self, group: &Group) -> Write {
+        Write::Set {
+            collection: GROUP_NAMES,
+            id: group_name_id(&group.name, group.id),
+            fields: fields![("group_id", value::string(group.id.to_string())), ("name", value::string(&group.name))],
+        }
+    }
+
+    pub async fn group(&self, id: Uuid) -> Result<Option<Group>, ApiError> {
+        Ok(self.fs.get(GROUPS, &id.to_string()).await?.as_ref().and_then(Group::from_doc))
+    }
+
+    pub async fn group_by_invite(&self, code: &str) -> Result<Option<Group>, ApiError> {
+        let Some(doc) = self.fs.get(GROUP_INVITES, code).await? else { return Ok(None) };
+        let Some(id) = doc.str("group_id").and_then(|id| id.parse::<Uuid>().ok()) else { return Ok(None) };
+        self.group(id).await
+    }
+
+    /// Every group this account belongs to.
+    pub async fn groups_for(&self, user: Uuid) -> Result<Vec<Group>, ApiError> {
+        Ok(self
+            .fs
+            .query(GROUPS, vec![Filter::contains("members", value::string(user.to_string()))], QUERY_LIMIT)
+            .await?
+            .iter()
+            .filter_map(Group::from_doc)
+            .collect())
+    }
+
+    /// Public groups whose name starts with `prefix`.
+    pub async fn search_groups(&self, prefix: &str, limit: u32) -> Result<Vec<Uuid>, ApiError> {
+        Ok(self
+            .fs
+            .ids_starting_with(GROUP_NAMES, &normalize_group_name(prefix), limit)
+            .await?
+            .iter()
+            .filter_map(|doc| doc.str("group_id").and_then(|id| id.parse().ok()))
+            .collect())
+    }
+
+    /// Writes the membership lists back, but only if nobody changed the group
+    /// since it was read. Returns false when they did, so the caller can retry.
+    pub async fn save_group_members(&self, group: &Group) -> Result<bool, ApiError> {
+        self.fs
+            .commit(vec![Write::Update {
+                collection: GROUPS,
+                id: group.id.to_string(),
+                fields: fields![
+                    ("members", value::strings(id_strings(&group.members))),
+                    ("admins", value::strings(id_strings(&group.admins))),
+                    ("banned", value::strings(id_strings(&group.banned))),
+                ],
+                update_time: group.update_time.clone(),
+            }])
+            .await
+    }
+
+    /// Renames a group, or changes who can find it, keeping the name index in step.
+    pub async fn save_group_details(&self, group: &Group, previous_name: &str, was_public: bool) -> Result<(), ApiError> {
+        self.fs
+            .update(
+                GROUPS,
+                &group.id.to_string(),
+                fields![("name", value::string(&group.name)), ("visibility", value::string(group.visibility.as_str()))],
+            )
+            .await?;
+        let mut writes = Vec::new();
+        if was_public {
+            writes.push(Write::Delete { collection: GROUP_NAMES, id: group_name_id(previous_name, group.id) });
+        }
+        if group.visibility == Visibility::Public {
+            writes.push(self.name_index_write(group));
+        }
+        if writes.is_empty() {
+            return Ok(());
+        }
+        self.fs.commit(writes).await.map(|_| ())
+    }
+
+    /// Removes an empty group and everything that points at it.
+    pub async fn delete_group(&self, group: &Group) -> Result<(), ApiError> {
+        let mut writes = vec![
+            Write::Delete { collection: GROUPS, id: group.id.to_string() },
+            Write::Delete { collection: GROUP_INVITES, id: group.invite_code.clone() },
+            Write::Delete { collection: GROUP_NAMES, id: group_name_id(&group.name, group.id) },
+        ];
+        for doc in self.fs.query(INBOX, vec![Filter::eq("conversation_id", value::string(group.id.to_string()))], QUERY_LIMIT).await? {
+            writes.push(Write::Delete { collection: INBOX, id: doc.id });
+        }
+        self.commit_chunked(writes).await
     }
 
     // --- devices ----------------------------------------------------------

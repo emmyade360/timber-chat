@@ -36,6 +36,13 @@ CREATE TABLE IF NOT EXISTS kv (
   value TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS messages_incoming_once ON messages (sender_id, client_id) WHERE mine = 0 AND client_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS groups (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  visibility TEXT NOT NULL,
+  invite_code TEXT NOT NULL,
+  members TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS reactions (
   conversation_id TEXT NOT NULL,
   message_id TEXT NOT NULL,
@@ -64,6 +71,17 @@ const MESSAGE_COLUMNS = [
 const FLAGS = ["mine", "seen", "receipt_sent", "forwarded", "once", "opened", "edited", "deleted", "starred"];
 
 const contactRow = (row) => row && { ...row, online: !!row.online, removed: !!row.removed };
+function groupRow(row) {
+  if (!row) return row;
+  let members = [];
+  try {
+    members = JSON.parse(row.members) || [];
+  } catch {
+    members = [];
+  }
+  return { ...row, members };
+}
+
 function messageRow(row) {
   if (!row) return row;
   const out = { ...row };
@@ -84,6 +102,14 @@ export function createSqliteRepo(name = "timbachat.db") {
   const one = (sql, ...params) => messageRow(db.getFirstSync(sql, params));
   const dropReactions = (conversationId, messageId) =>
     db.runSync("DELETE FROM reactions WHERE conversation_id = ? AND message_id = ?", [conversationId, messageId]);
+  const saveGroup = (group) => {
+    db.runSync(
+      `INSERT INTO groups (id, name, visibility, invite_code, members) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, visibility = excluded.visibility,
+         invite_code = excluded.invite_code, members = excluded.members`,
+      [group.id, group.name, group.visibility, group.invite_code, JSON.stringify(group.members || [])],
+    );
+  };
 
   return {
     contacts: () => all("SELECT * FROM contacts WHERE removed = 0 ORDER BY username").map(contactRow),
@@ -226,19 +252,20 @@ export function createSqliteRepo(name = "timbachat.db") {
       all("SELECT * FROM (SELECT * FROM messages WHERE conversation_id = ? AND kind != 'control' ORDER BY created_at DESC LIMIT ?) ORDER BY created_at", conversationId, limit).map(messageRow),
 
     conversations() {
+      const counts = `
+        (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = %ID% AND m.mine = 0 AND m.seen = 0 AND m.kind = 'text') AS unread,
+        (SELECT m.id FROM messages m WHERE m.conversation_id = %ID% AND m.kind != 'control' ORDER BY m.created_at DESC LIMIT 1) AS last_id`;
+      const last = (id) => (id ? messageRow(db.getFirstSync("SELECT * FROM messages WHERE id = ?", [id])) : null);
       const rows = all(`
-        SELECT c.*,
-          (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.conversation_id AND m.mine = 0 AND m.seen = 0 AND m.kind = 'text') AS unread,
-          (SELECT m.id FROM messages m WHERE m.conversation_id = c.conversation_id AND m.kind != 'control' ORDER BY m.created_at DESC LIMIT 1) AS last_id
+        SELECT c.*, ${counts.replaceAll("%ID%", "c.conversation_id")}
         FROM contacts c
         WHERE c.removed = 0 OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.conversation_id AND m.kind != 'control')`);
-      return rows
-        .map(({ unread, last_id, ...contact }) => ({
-          contact: contactRow(contact),
-          last: last_id ? messageRow(db.getFirstSync("SELECT * FROM messages WHERE id = ?", [last_id])) : null,
-          unread,
-        }))
-        .sort((a, b) => (b.last?.created_at || 0) - (a.last?.created_at || 0));
+      const out = rows.map(({ unread, last_id, ...contact }) => ({ contact: contactRow(contact), last: last(last_id), unread }));
+      for (const row of all(`SELECT g.*, ${counts.replaceAll("%ID%", "g.id")} FROM groups g`)) {
+        const { unread, last_id, ...group } = row;
+        out.push({ group: groupRow(group), last: last(last_id), unread });
+      }
+      return out.sort((a, b) => (b.last?.created_at || 0) - (a.last?.created_at || 0));
     },
 
     markSeen: (conversationId) =>
@@ -261,13 +288,27 @@ export function createSqliteRepo(name = "timbachat.db") {
     unread: (conversationId, limit = 8) =>
       all("SELECT * FROM (SELECT * FROM messages WHERE conversation_id = ? AND mine = 0 AND seen = 0 AND kind = 'text' ORDER BY created_at DESC LIMIT ?) ORDER BY created_at", conversationId, limit).map(messageRow),
 
+    // --- groups ---------------------------------------------------------
+
+    groups: () => all("SELECT * FROM groups ORDER BY name").map(groupRow),
+    group: (id) => groupRow(db.getFirstSync("SELECT * FROM groups WHERE id = ?", [id])),
+
+    replaceGroups(list) {
+      db.withTransactionSync(() => {
+        db.runSync("DELETE FROM groups");
+        for (const group of list) saveGroup(group);
+      });
+    },
+    saveGroup,
+    removeGroup: (id) => { db.runSync("DELETE FROM groups WHERE id = ?", [id]); },
+
     getValue: (key) => db.getFirstSync("SELECT value FROM kv WHERE key = ?", [key])?.value ?? null,
     setValue(key, value) {
       db.runSync("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [key, value]);
     },
 
     clear() {
-      db.execSync("DELETE FROM messages; DELETE FROM contacts; DELETE FROM kv; DELETE FROM reactions;");
+      db.execSync("DELETE FROM messages; DELETE FROM contacts; DELETE FROM kv; DELETE FROM reactions; DELETE FROM groups;");
     },
   };
 }
