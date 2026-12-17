@@ -1,7 +1,6 @@
 {
-  "version": "1.0.6",
-  "size": 43934646,
-  "sha256": "5d520b15b2ce6a6e41fca22fd23ddc5ad1380d2a415cebfd291f95a7812872a3",
-  "published": "2026-12-17T06:35:39.565Z",
-  "notes": "Now TimberChat, with an optional 4-digit app lock in Security."
+  "version": "1.0.7",
+  "size": 44028542,
+  "sha256": "9f705555b0ab90f791929e5df6d519dda7a7d1f0ce0ce13fd2272349462f369d",
+  "published": "2026-12-17T08:20:28.625Z"
 }
