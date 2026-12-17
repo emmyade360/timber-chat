@@ -11,10 +11,12 @@ use futures_util::future::join_all;
 use reqwest::Client;
 use serde_json::{Value, json};
 use tracing::warn;
+use tokio::time::sleep;
 
 use crate::{google::GoogleAuth, store::InboxItem};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_ATTEMPTS: usize = 3;
 /// FCM allows 4 KB of data. A longer sealed message is left out and the phone
 /// fetches it from its inbox instead.
 const MAX_SEALED_IN_PUSH: usize = 3000;
@@ -39,7 +41,9 @@ impl Push {
                     "conversation_id": item.conversation_id,
                     "sender": from_username,
                     "id": item.id,
-                    "from": item.from.to_string(),
+                    // Not "from": FCM reserves that data key and rejects the whole
+                    // message with 400, so no message push ever reached a phone.
+                    "sender_id": item.from.to_string(),
                     "created_at": item.created_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
                 });
                 if let (Some(version), Some(nonce), Some(ciphertext)) = (item.envelope_version, &item.nonce, &item.ciphertext)
@@ -131,31 +135,45 @@ impl Fcm {
         };
         let url = format!("https://fcm.googleapis.com/v1/projects/{}/messages:send", self.auth.project_id);
         let results = join_all(tokens.iter().map(|token| {
-            let request = self
-                .http
-                .post(&url)
-                .bearer_auth(&access)
-                .timeout(TIMEOUT)
-                .json(&json!({ "message": push.message_for(token) }));
+            let body = json!({ "message": push.message_for(token) });
+            let http = self.http.clone();
+            let access = access.clone();
+            let url = url.clone();
             async move {
-                match request.send().await {
-                    Ok(response) if response.status().is_success() => (true, None),
-                    Ok(response) => {
-                        let status = response.status();
-                        let body = response.json::<Value>().await.unwrap_or(Value::Null);
-                        if is_stale_token(status, &body) {
-                            (false, Some(token.clone()))
-                        } else {
-                            let reason = body.pointer("/error/message").and_then(|message| message.as_str()).unwrap_or("").to_owned();
-                            warn!(%status, %reason, "FCM send failed");
-                            (false, None)
+                for attempt in 0..MAX_ATTEMPTS {
+                    let request = http
+                        .post(&url)
+                        .bearer_auth(&access)
+                        .timeout(TIMEOUT)
+                        .json(&body);
+                    match request.send().await {
+                        Ok(response) if response.status().is_success() => return (true, None),
+                        Ok(response) => {
+                            let status = response.status();
+                            let response_body = response.json::<Value>().await.unwrap_or(Value::Null);
+                            if is_stale_token(status, &response_body) {
+                                return (false, Some(token.clone()));
+                            }
+                            let retry = status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error();
+                            if retry && attempt + 1 < MAX_ATTEMPTS {
+                                sleep(Duration::from_millis(150 * 2u64.pow(attempt as u32))).await;
+                                continue;
+                            }
+                            let reason = response_body.pointer("/error/message").and_then(|message| message.as_str()).unwrap_or("").to_owned();
+                            warn!(%status, %reason, attempts = attempt + 1, "FCM send failed");
+                            return (false, None);
+                        }
+                        Err(error) => {
+                            if attempt + 1 < MAX_ATTEMPTS {
+                                sleep(Duration::from_millis(150 * 2u64.pow(attempt as u32))).await;
+                                continue;
+                            }
+                            warn!(%error, attempts = attempt + 1, "FCM request failed");
+                            return (false, None);
                         }
                     }
-                    Err(error) => {
-                        warn!(%error, "FCM request failed");
-                        (false, None)
-                    }
                 }
+                (false, None)
             }
         }))
         .await;
