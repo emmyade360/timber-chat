@@ -40,6 +40,10 @@ class IncomingCallModule : Module() {
       MessageNotifier.show(context, conversationId, title.take(60), MessageNotifier.parseLines(lines), silent)
     }
 
+    Function("showActivityNotification") { tag: String, title: String, text: String, target: String ->
+      SimpleNotifier.showActivity(context, tag.take(80), title.take(60), text.take(200), target.take(80))
+    }
+
     /** { messages, preview, requests, calls }: what the person wants to be notified about. */
     Function("getNotifySettings") {
       NotifySettings.all(context)

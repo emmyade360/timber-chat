@@ -56,6 +56,18 @@ export function notifyConversation(repo, conversationId, { silent = false } = {}
   incomingCall.showMessageNotification(conversationId, contact?.username || "TimberChat", unread.map((m) => lineFor(m, settings.preview)), silent);
 }
 
+export function notifyActivity(repo, activity) {
+  if (AppState.currentState === "active" && activity.conversation_id === openConversation()) return;
+  if (!incomingCall.getNotifySettings().messages) return;
+  const group = repo.group?.(activity.conversation_id);
+  const contact = repo.contactByConversation(activity.conversation_id);
+  const title = group?.name || contact?.username || "TimberChat";
+  const text = group
+    ? `${activity.actor} reacted ${activity.emoji} to your message`
+    : `Reacted ${activity.emoji} to your message`;
+  incomingCall.showActivityNotification(`reaction-${activity.item_id}`, title, text, activity.conversation_id);
+}
+
 function pushedItem(data) {
   if (!data.ciphertext || !data.nonce) return null;
   return {
@@ -85,6 +97,7 @@ export const backgroundTasks = {
     for (const conversation of new Set([...changed, data.conversation_id])) {
       notifyConversation(s.repo, conversation, { silent: data.alerted === "1" && conversation === data.conversation_id });
     }
+    for (const activity of changed.activities || []) notifyActivity(s.repo, activity);
   },
 
   /** A call push woke this phone and it's ringing: the caller's screen says "Ringing…". */

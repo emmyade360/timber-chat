@@ -163,6 +163,7 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     const acks = [];
     const changed = new Set();
     const received = new Set(); // conversations with a message stored for the first time
+    const activities = [];
     for (const item of items) {
       if (item.kind === "read") {
         repo.markRead(item.message_ids).forEach((conversation) => changed.add(conversation));
@@ -220,8 +221,26 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
         });
         changed.add(item.conversation_id);
         if (fresh) received.add(item.conversation_id);
-      } else if (applyControl(item, payload, base.created_at)) {
-        changed.add(item.conversation_id);
+      } else {
+        const reactionTarget = payload?.t === "reaction" && typeof payload.message_id === "string"
+          ? repo.byClientId(item.conversation_id, payload.message_id)
+          : null;
+        const applied = applyControl(item, payload, base.created_at);
+        if (applied) {
+          changed.add(item.conversation_id);
+          // Only notify when somebody reacts to one of this phone's messages.
+          // A repeated inbox delivery is ignored by the repository and cannot
+          // create a second activity.
+          if (payload?.t === "reaction" && reactionTarget?.mine && !payload.remove && payload.emoji) {
+            activities.push({
+              type: "reaction",
+              item_id: item.id,
+              conversation_id: item.conversation_id,
+              actor: sender.username,
+              emoji: String(payload.emoji).slice(0, EMOJI_CHARS),
+            });
+          }
+        }
       }
       acks.push(item.id);
     }
@@ -234,7 +253,10 @@ export function createChatClient({ session, identity, repo, wsUrl, health, WebSo
     changed.forEach((conversation) => emit("messages", conversation));
     if (changed.size) emit("incoming", [...changed]);
     if (received.size) emit("received", [...received]);
-    return [...changed];
+    if (activities.length) emit("activities", activities);
+    const result = [...changed];
+    result.activities = activities;
+    return result;
   }
 
   /**

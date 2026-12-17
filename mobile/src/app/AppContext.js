@@ -9,7 +9,7 @@ import { createChatClient } from "../core/chat.js";
 import { createSession } from "../core/session.js";
 import { sharedRepo as repo } from "../data/sharedRepo.js";
 import { createKeys, loadAccount, markBackedUp, markRegistered, restoreKeys, wipeAccount } from "../data/identityStore.js";
-import { notifyConversation, setLiveServices } from "../services/background.js";
+import { notifyActivity, notifyConversation, setLiveServices } from "../services/background.js";
 import { appLock, initAppLock } from "../services/appLock.js";
 import { clearMe } from "../services/me.js";
 import { sounds } from "../services/sounds.js";
@@ -44,6 +44,7 @@ export function AppProvider({ children }) {
     sounds.preload();
     client.subscribe((type, conversations) => {
       if (type === "received") sounds.received(conversations);
+      if (type === "activities") conversations.forEach((activity) => notifyActivity(repo(), activity));
       if (type !== "incoming" || AppState.currentState === "active") return;
       conversations.forEach((conversation) => notifyConversation(repo(), conversation));
     });

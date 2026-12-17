@@ -104,6 +104,7 @@ export function createMemoryRepo() {
     setReaction(conversationId, messageId, senderId, emoji) {
       const key = reactionKey(conversationId, messageId, senderId);
       if (!emoji) return reactions.delete(key);
+      if (reactions.get(key)?.emoji === emoji) return false;
       reactions.set(key, { conversation_id: conversationId, message_id: messageId, sender_id: senderId, emoji });
       return true;
     },

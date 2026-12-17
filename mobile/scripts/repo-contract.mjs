@@ -61,6 +61,7 @@ function contract(name, repo) {
   check(repo.markSent("ctl1", "srv-ctl", 1250) === "c2" && !repo.outbox().some((m) => m.id === "ctl1"), "once delivered it's gone");
 
   repo.setReaction("c2", "ca1", "me", "👍");
+  check(repo.setReaction("c2", "ca1", "me", "👍") === false, "repeated reactions are idempotent");
   repo.setReaction("c2", "ca1", "u2", "❤️");
   repo.setReaction("c2", "ca1", "me", "😂");
   let reacts = repo.reactions("c2").ca1 || [];

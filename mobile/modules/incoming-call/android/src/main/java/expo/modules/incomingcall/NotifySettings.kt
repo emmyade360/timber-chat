@@ -30,23 +30,32 @@ object NotifySettings {
 // Plain one-line notifications: contact requests, and calls when ringing is off.
 object SimpleNotifier {
   private const val CHANNEL_ID = "requests"
+  private const val ACTIVITY_CHANNEL_ID = "activities"
   private const val ACCENT = 0xFF2449D8.toInt()
   const val TARGET_PEOPLE = "people"
   const val TARGET_CHATS = "chats"
 
   fun show(context: Context, tag: String, title: String, text: String, target: String) {
+    showOnChannel(context, CHANNEL_ID, "Contact requests", tag, title, text, target)
+  }
+
+  fun showActivity(context: Context, tag: String, title: String, text: String, target: String) {
+    showOnChannel(context, ACTIVITY_CHANNEL_ID, "Chat activity", tag, title, text, target)
+  }
+
+  private fun showOnChannel(context: Context, channelId: String, channelName: String, tag: String, title: String, text: String, target: String) {
     if (Build.VERSION.SDK_INT >= 33 &&
       ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     ) return
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL_ID) == null) {
-      manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Contact requests", NotificationManager.IMPORTANCE_DEFAULT))
+    if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) == null) {
+      manager.createNotificationChannel(NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT))
     }
     val launch = (context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent())
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
       .putExtra(MessageNotifier.EXTRA_CONVERSATION, target)
     val open = PendingIntent.getActivity(context, tag.hashCode(), launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+    val notification = NotificationCompat.Builder(context, channelId)
       .setSmallIcon(IncomingCallNotifier.smallIcon(context))
       .setColor(ACCENT)
       .setContentTitle(title)

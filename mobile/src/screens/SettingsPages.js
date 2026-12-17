@@ -126,7 +126,7 @@ function PrivacyPage({ onBack, onExplore, onBlocked }) {
 }
 
 const NOTIFY_ROWS = [
-  { key: "messages", title: "Messages", on: "A notification for each chat, with Reply", off: "Off: messages wait in the app" },
+  { key: "messages", title: "Messages and reactions", on: "Messages and reactions notify you, with Reply", off: "Off: messages and reactions wait in the app" },
   { key: "preview", title: "Show message text", on: "The text appears in the notification", off: "Off: it just says \"New message\"" },
   { key: "requests", title: "Contact requests", on: "When someone wants to connect, or accepts", off: "Off: see them in the app" },
   { key: "calls", title: "Calls ring", on: "Full screen with your ringtone", off: "Off: a missed-call notification instead" },

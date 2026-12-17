@@ -177,6 +177,8 @@ export function createSqliteRepo(name = "timbachat.db") {
       if (!emoji) {
         return db.runSync("DELETE FROM reactions WHERE conversation_id = ? AND message_id = ? AND sender_id = ?", [conversationId, messageId, senderId]).changes > 0;
       }
+      const current = db.getFirstSync("SELECT emoji FROM reactions WHERE conversation_id = ? AND message_id = ? AND sender_id = ?", [conversationId, messageId, senderId]);
+      if (current?.emoji === emoji) return false;
       db.runSync(
         `INSERT INTO reactions (conversation_id, message_id, sender_id, emoji) VALUES (?, ?, ?, ?)
          ON CONFLICT(conversation_id, message_id, sender_id) DO UPDATE SET emoji = excluded.emoji`,
